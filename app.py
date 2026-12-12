@@ -1,6 +1,6 @@
 import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
-st.set_page_config(page_title='Tiagolibre v1.2.1',page_icon='📱',layout='wide')
+st.set_page_config(page_title='Tiagolibre v1.3',page_icon='📱',layout='wide')
 def secret(k):
     try: return st.secrets.get(k,'')
     except Exception: return ''
@@ -19,23 +19,15 @@ if not st.session_state.get('authenticated'):
     st.stop()
 if st.sidebar.button('Cerrar sesión'):
     st.session_state.clear(); st.rerun()
-@st.cache_resource
-def init():
-    db=sqlite3.connect(os.getenv('TIAGO_DB','tiagolibre.db'))
-    db.executescript('CREATE TABLE IF NOT EXISTS models(name TEXT PRIMARY KEY, price INTEGER, active INTEGER); CREATE TABLE IF NOT EXISTS offers(id TEXT PRIMARY KEY, model TEXT, price INTEGER, date TEXT); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);')
-    cols={r[1] for r in db.execute('PRAGMA table_info(offers)')}
-    if 'date' not in cols:
-        db.execute('ALTER TABLE offers ADD COLUMN date TEXT')
-        # Old real listings are retained but excluded from demo queries.
-    if not db.execute("SELECT 1 FROM settings WHERE key='initialized'").fetchone():
-        db.executemany('INSERT OR IGNORE INTO models VALUES(?,?,1)', [('iPhone 11',600000),('iPhone 12',700000),('iPhone 13',1000000),('iPhone 14',1200000),('iPhone 15',1700000),('iPhone 15 Pro',2000000),('iPhone 16',2000000)])
-        db.execute("INSERT INTO settings VALUES('initialized','1')")
-    db.commit(); db.close(); return True
-init()
+import storage, json
+url=str(secret('DATABASE_URL')).strip()
+try:
+    storage.init(url)
+except Exception:
+    st.error('No se pudo inicializar el almacenamiento. Revisa DATABASE_URL o los permisos. No se usará una base alternativa automáticamente.')
+    st.stop()
 def query(sql,args=()):
-    with sqlite3.connect(os.getenv('TIAGO_DB','tiagolibre.db')) as db:
-        return db.execute(sql,args).fetchall()
-query('CREATE TABLE IF NOT EXISTS alerts(id TEXT PRIMARY KEY, model TEXT, price INTEGER, date TEXT, kind TEXT)')
+    return storage.query(sql,args,url)
 def send_message(message):
     token=secret('TELEGRAM_TOKEN'); chat=secret('TELEGRAM_CHAT_ID')
     if not token or not chat: return False
@@ -44,9 +36,9 @@ def send_message(message):
         return r.ok and r.json().get('ok') is True
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
-st.title('Tiagolibre v1.2.1')
+st.title('Tiagolibre v1.3')
 st.warning('MODO DEMOSTRACIÓN · Datos simulados. Mercado Libre no conectado. No hay monitoreo automático real.')
-page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión'])
+page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Almacenamiento'])
 models=query('SELECT * FROM models ORDER BY name'); active=[m for m in models if m[2]]
 if page=='Inicio':
     a,b,c=st.columns(3); a.metric('Modelos activos',len(active)); b.metric('Oportunidades simuladas',query('SELECT COUNT(*) FROM offers WHERE date IS NOT NULL')[0][0]); c.metric('Mercado Libre','Pendiente')
@@ -85,7 +77,7 @@ elif page=='Telegram':
     else: st.warning('Configura TELEGRAM_TOKEN y TELEGRAM_CHAT_ID en Streamlit Secrets.')
     if st.button('Enviar alerta de prueba',disabled=not(token and chat)):
         try:
-            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v1.2.1 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
+            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v1.3 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
             if r.ok and r.json().get('ok'): st.success('Mensaje enviado.')
             else: st.error(f'Telegram rechazó la solicitud (HTTP {r.status_code}). Revisa tus credenciales.')
         except requests.RequestException: st.error('No se pudo conectar con Telegram.')
@@ -104,9 +96,22 @@ elif page=='Alertas':
             query('INSERT OR IGNORE INTO alerts VALUES(?,?,?,?,?)',(oid,name,price,datetime.datetime.now(datetime.timezone.utc).isoformat(),kind)); count+=1
         st.info(f'Alertas enviadas: {count}')
     st.dataframe(query('SELECT model,price,date,kind FROM alerts ORDER BY date DESC'),column_config={0:'Modelo',1:'Precio',2:'Fecha',3:'Tipo'})
-else:
+elif page=='Conexión':
     st.info('Mercado Libre: pendiente de credenciales y permisos. OAuth todavía no implementado.')
     st.caption('Frecuencia deseada para el futuro monitor (no activa búsquedas).')
     current=query("SELECT value FROM settings WHERE key='interval'")
     interval=st.number_input('Segundos',min_value=60,value=int(current[0][0]) if current else 60,step=60)
     if st.button('Guardar intervalo'): query("INSERT OR REPLACE INTO settings VALUES('interval',?)",(str(interval),)); st.success('Preferencia guardada.')
+
+else:
+    st.subheader('Almacenamiento y copias de seguridad')
+    st.info('PostgreSQL en la nube' if url else 'SQLite local: puede perderse al reiniciar el alojamiento.')
+    st.download_button('Descargar copia JSON',json.dumps(storage.snapshot(url),ensure_ascii=False,default=str), 'tiagolibre_backup.json','application/json')
+    st.warning('Restaurar reemplaza todos los modelos, ofertas, ajustes y alertas de la base activa. Descarga una copia antes.')
+    upload=st.file_uploader('Copia JSON de Tiagolibre',type=['json'])
+    confirm=st.checkbox('Confirmo reemplazar los datos de la base activa')
+    if st.button('Restaurar copia',disabled=not(upload and confirm)):
+        try:
+            storage.restore(json.load(upload),url)
+            st.success('Copia restaurada.'); st.rerun()
+        except Exception: st.error('No se pudo restaurar la copia. La transacción se revirtió.')
