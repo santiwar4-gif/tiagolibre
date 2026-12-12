@@ -1,0 +1,5 @@
+Tiagolibre 1.4: actualizar app.py, storage.py, requirements.txt y agregar worker.py y Dockerfile.
+No cambiar Secrets de Streamlit. Descargar respaldo antes de actualizar.
+Motor independiente: configurar DATABASE_URL, TELEGRAM_TOKEN, TELEGRAM_CHAT_ID como variables privadas del alojamiento del motor (no en GitHub). Ejecutar python worker.py o construir el Dockerfile en un servicio de procesos persistentes. No es un servidor web.
+En Monitor autorizar simulación y guardar. En Conexión ajustar intervalo (60 a 3600 segundos efectivos). El motor genera datos ficticios y envía máximo una alerta por ciclo; puede generar muchas filas, pausar después de la prueba. Las alertas reservadas con fallo o resultado incierto no se reintentan para evitar duplicados. No restaurar backups mientras el motor esté activo.
+No hay integración real con Mercado Libre ni detección real de rebajas. No hay alojamiento incluido.

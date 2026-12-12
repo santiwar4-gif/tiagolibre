@@ -1,6 +1,6 @@
 import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
-st.set_page_config(page_title='Tiagolibre v1.3',page_icon='📱',layout='wide')
+st.set_page_config(page_title='Tiagolibre v1.4',page_icon='📱',layout='wide')
 def secret(k):
     try: return st.secrets.get(k,'')
     except Exception: return ''
@@ -36,9 +36,9 @@ def send_message(message):
         return r.ok and r.json().get('ok') is True
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
-st.title('Tiagolibre v1.3')
-st.warning('MODO DEMOSTRACIÓN · Datos simulados. Mercado Libre no conectado. No hay monitoreo automático real.')
-page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Almacenamiento'])
+st.title('Tiagolibre v1.4')
+st.warning('MODO DEMOSTRACIÓN · Datos simulados. Mercado Libre no conectado. El monitor automático solo usa datos ficticios.')
+page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Monitor','Almacenamiento'])
 models=query('SELECT * FROM models ORDER BY name'); active=[m for m in models if m[2]]
 if page=='Inicio':
     a,b,c=st.columns(3); a.metric('Modelos activos',len(active)); b.metric('Oportunidades simuladas',query('SELECT COUNT(*) FROM offers WHERE date IS NOT NULL')[0][0]); c.metric('Mercado Libre','Pendiente')
@@ -77,7 +77,7 @@ elif page=='Telegram':
     else: st.warning('Configura TELEGRAM_TOKEN y TELEGRAM_CHAT_ID en Streamlit Secrets.')
     if st.button('Enviar alerta de prueba',disabled=not(token and chat)):
         try:
-            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v1.3 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
+            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v1.4 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
             if r.ok and r.json().get('ok'): st.success('Mensaje enviado.')
             else: st.error(f'Telegram rechazó la solicitud (HTTP {r.status_code}). Revisa tus credenciales.')
         except requests.RequestException: st.error('No se pudo conectar con Telegram.')
@@ -86,7 +86,7 @@ elif page=='Alertas':
     enabled=st.checkbox('Permitir alertas simuladas',value=bool(query("SELECT 1 FROM settings WHERE key='demo_alerts' AND value='1'")))
     query("INSERT OR REPLACE INTO settings VALUES('demo_alerts',?)",(str(int(enabled)),))
     if st.button('Enviar oportunidades simuladas pendientes',disabled=not enabled):
-        rows=query('SELECT o.id,o.model,o.price,m.price FROM offers o JOIN models m ON m.name=o.model WHERE o.date IS NOT NULL AND m.active=1 AND o.price<=m.price AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.id=o.id) ORDER BY o.date LIMIT 20')
+        rows=query('SELECT o.id,o.model,o.price,m.price FROM offers o JOIN models m ON m.name=o.model WHERE o.date IS NOT NULL AND substr(o.id,1,10)<>? AND m.active=1 AND o.price<=m.price AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.id=o.id) ORDER BY o.date LIMIT 20', ('auto-demo-',))
         count=0
         for oid,name,price,limit in rows:
             previous=query('SELECT MIN(price) FROM alerts WHERE model=?',(name,))[0][0]
@@ -103,6 +103,16 @@ elif page=='Conexión':
     interval=st.number_input('Segundos',min_value=60,value=int(current[0][0]) if current else 60,step=60)
     if st.button('Guardar intervalo'): query("INSERT OR REPLACE INTO settings VALUES('interval',?)",(str(interval),)); st.success('Preferencia guardada.')
 
+elif page=='Monitor':
+    st.subheader('Motor independiente · simulación')
+    settings=dict(query('SELECT key,value FROM settings'))
+    st.write('Último contacto UTC:',settings.get('worker_heartbeat','Sin contacto'))
+    st.write('Estado informado:',settings.get('worker_status','Sin iniciar'))
+    st.caption('El botón solo guarda una preferencia; no inicia el proceso externo. Máximo una alerta ficticia por ciclo.')
+    enabled=st.checkbox('Autorizar simulación automática y alertas',value=settings.get('worker_demo')=='1',disabled=not url)
+    if st.button('Guardar estado del monitor',disabled=not url):
+        query("INSERT OR REPLACE INTO settings VALUES('worker_demo',?)",(str(int(enabled)),)); st.rerun()
+    st.info('Para ejecutar el motor instala worker.py en un servicio independiente. Mercado Libre sigue pendiente.')
 else:
     st.subheader('Almacenamiento y copias de seguridad')
     st.info('PostgreSQL en la nube' if url else 'SQLite local: puede perderse al reiniciar el alojamiento.')
