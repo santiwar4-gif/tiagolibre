@@ -2,7 +2,9 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v2.4',page_icon='📱',layout='wide')
+st.set_page_config(page_title='Tiagolibre v3.0',page_icon='📱',layout='wide')
+import ui
+ui.style()
 def secret(k):
     try: return st.secrets.get(k,'')
     except Exception: return ''
@@ -41,9 +43,10 @@ def send_message(message):
         return r.ok and r.json().get('ok') is True
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
-st.title('Tiagolibre v2.4')
-st.warning('MODO DEMOSTRACIÓN · Datos simulados. Las ofertas y el monitor automático siguen siendo ficticios. OAuth es una prueba independiente.')
-page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Rentabilidad','Negociaciones','Inventario','Ventas','Finanzas','Estadísticas','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Monitor','Almacenamiento'])
+page=ui.navigation()
+st.title('Panel de control' if page=='Inicio' else page)
+if page in ('Oportunidades','Los más baratos','Historial','Alertas','Monitor','Conexión'):
+    st.warning('Búsqueda y monitor de Mercado Libre en simulación. OAuth es una prueba independiente.')
 models=query('SELECT name,price,active FROM models ORDER BY name'); active=[m for m in models if m[2]]
 commercial={r[0]:r[1:] for r in query('SELECT name,buy_ideal,buy_max,resale_min,resale_max FROM models')}
 def evaluate(name,price,limit):
@@ -53,7 +56,11 @@ def evaluate(name,price,limit):
     status='Fuera del límite' if price>limit else 'Excelente oportunidad' if price<=lo else 'Buena oportunidad' if price<=hi else 'Negociable'
     return f'{status} | Oferta inicial: {cash(min(price,lo))} | Máximo a pagar: {cash(hi)} | Reducción mínima: {cash(max(0,price-hi))} ({max(0,price-hi)/max(price,1):.1%}) | Ganancia bruta potencial: {cash(sl-min(price,hi))} a {cash(sh-min(price,lo))}'
 if page=='Inicio':
-    a,b,c=st.columns(3); a.metric('Modelos activos',len(active)); b.metric('Oportunidades simuladas',query('SELECT COUNT(*) FROM offers WHERE date IS NOT NULL')[0][0]); c.metric('Mercado Libre','Autorizado en sesión' if st.session_state.get('ml_tokens') else 'Pendiente')
+    import dashboard
+    dashboard.render(query,cash,active,ui.navigate)
+    with st.expander('Estado de Mercado Libre'):
+        st.write('OAuth:', 'Autorizado en sesión' if st.session_state.get('ml_tokens') else 'Pendiente')
+        st.caption('Las publicaciones y el monitor siguen en simulación.')
     if st.button('Simular nuevas publicaciones'):
         for name,limit,_ in active:
             query('INSERT INTO offers(id,model,price,date) VALUES(?,?,?,?)',(uuid.uuid4().hex,name,round(limit*random.uniform(.55,1.15)/1000)*1000,datetime.datetime.now(datetime.timezone.utc).isoformat()))
@@ -125,7 +132,7 @@ elif page=='Telegram':
     else: st.warning('Configura TELEGRAM_TOKEN y TELEGRAM_CHAT_ID en Streamlit Secrets.')
     if st.button('Enviar alerta de prueba',disabled=not(token and chat)):
         try:
-            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v2.4 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
+            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v3.0 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
             if r.ok and r.json().get('ok'): st.success('Mensaje enviado.')
             else: st.error(f'Telegram rechazó la solicitud (HTTP {r.status_code}). Revisa tus credenciales.')
         except requests.RequestException: st.error('No se pudo conectar con Telegram.')
