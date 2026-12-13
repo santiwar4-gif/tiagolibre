@@ -2,7 +2,7 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v2.2',page_icon='📱',layout='wide')
+st.set_page_config(page_title='Tiagolibre v2.3',page_icon='📱',layout='wide')
 def secret(k):
     try: return st.secrets.get(k,'')
     except Exception: return ''
@@ -26,16 +26,11 @@ if st.sidebar.button('Cerrar sesión'):
     st.session_state.clear(); st.rerun()
 import storage, json
 url=str(secret('DATABASE_URL')).strip()
-
 try:
     storage.init(url)
-except Exception as e:
-    st.error("No se pudo inicializar el almacenamiento.")
-    st.write("Tipo de error:", type(e).__name__)
-    st.write("Módulo faltante:", getattr(e, "name", None))
-    st.write("Código SQL:", getattr(e, "sqlstate", None))
+except Exception:
+    st.error('No se pudo inicializar el almacenamiento. Revisa DATABASE_URL o los permisos. No se usará una base alternativa automáticamente.')
     st.stop()
-
 def query(sql,args=()):
     return storage.query(sql,args,url)
 def send_message(message):
@@ -46,7 +41,7 @@ def send_message(message):
         return r.ok and r.json().get('ok') is True
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
-st.title('Tiagolibre v2.2')
+st.title('Tiagolibre v2.3')
 st.warning('MODO DEMOSTRACIÓN · Datos simulados. Las ofertas y el monitor automático siguen siendo ficticios. OAuth es una prueba independiente.')
 page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Rentabilidad','Negociaciones','Inventario','Ventas','Finanzas','Estadísticas','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Monitor','Almacenamiento'])
 models=query('SELECT name,price,active FROM models ORDER BY name'); active=[m for m in models if m[2]]
@@ -130,7 +125,7 @@ elif page=='Telegram':
     else: st.warning('Configura TELEGRAM_TOKEN y TELEGRAM_CHAT_ID en Streamlit Secrets.')
     if st.button('Enviar alerta de prueba',disabled=not(token and chat)):
         try:
-            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v2.2 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
+            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v2.3 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
             if r.ok and r.json().get('ok'): st.success('Mensaje enviado.')
             else: st.error(f'Telegram rechazó la solicitud (HTTP {r.status_code}). Revisa tus credenciales.')
         except requests.RequestException: st.error('No se pudo conectar con Telegram.')
