@@ -1,6 +1,7 @@
 import datetime, uuid
 from urllib.parse import urlsplit
 import streamlit as st
+import conversation
 STATES=['Oportunidad encontrada','Vendedor contactado','Esperando respuesta','En negociación','Oferta aceptada','Equipo comprado','Equipo vendido','Rechazada','Cancelada']
 def now(): return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def valid_url(value):
@@ -34,6 +35,7 @@ def render(query,models,commercial,cash):
             if valid_url(link): st.link_button('Abrir publicación',link)
             st.write('Vendedor:',seller or 'Sin registrar','| Almacenamiento:',capacity or '—','| Batería:',battery or '—')
             lo,hi,sl,sh=commercial.get(name,(None,)*4)
+            conversation.render(query,oid,battery,lo,hi,cash,status)
             events=query('SELECT kind,amount,notes,created FROM negotiation_events WHERE negotiation_id=? ORDER BY created,id',(oid,))
             for kind,amount,note,dt in events: st.write(dt[:19],kind,cash(amount) if amount is not None else '',note)
             with st.form('event'+oid):

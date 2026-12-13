@@ -1,4 +1,5 @@
 import sqlite3, os
+CONVERSATION_DDL="CREATE TABLE IF NOT EXISTS conversation_events(id TEXT PRIMARY KEY, negotiation_id TEXT NOT NULL REFERENCES negotiations(id) ON DELETE CASCADE, stage TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL DEFAULT '', created TEXT NOT NULL)"
 from contextlib import contextmanager
 COMMERCIAL=[('iPhone XR', 500000, 200000, 330000, 450000, 450000), ('iPhone 11', 600000, 250000, 380000, 450000, 450000), ('iPhone 12', 700000, 400000, 500000, 650000, 650000), ('iPhone 13', 1000000, 600000, 700000, 800000, 900000), ('iPhone 14', 1200000, 650000, 780000, 840000, 840000), ('iPhone 15', 1700000, 1000000, 1200000, 1400000, 1400000), ('iPhone 15 Pro', 2000000, 1450000, 1600000, 1800000, 1800000), ('iPhone 16', 2000000, 1450000, 1600000, 1800000, 1800000)]
 DEFAULTS=[(r[0],r[1]) for r in COMMERCIAL]
@@ -31,6 +32,7 @@ def init(url=''):
             db.execute('ALTER TABLE offers ADD COLUMN date TEXT')
         if not url:
             for sql in NEG_DDL: run(db,sql)
+            run(db,CONVERSATION_DDL)
             run(db,INV_DDL)
             run(db,'CREATE TABLE IF NOT EXISTS sales (\n id TEXT PRIMARY KEY, inventory_id TEXT NOT NULL UNIQUE REFERENCES inventory(id),\n sold_date DATE NOT NULL, channel TEXT NOT NULL, payment TEXT NOT NULL,\n price INTEGER NOT NULL CHECK(price>0), fees INTEGER NOT NULL CHECK(fees>=0),\n cost INTEGER NOT NULL CHECK(cost>0), notes TEXT NOT NULL\n)')
             run(db,"CREATE TABLE IF NOT EXISTS finance_movements (\n id TEXT PRIMARY KEY, day DATE NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('Aporte','Retiro','Gasto general','Reembolso compra')),\n amount INTEGER NOT NULL CHECK(amount>0), notes TEXT NOT NULL\n)")
@@ -53,13 +55,15 @@ TABLES.update({'negotiations':('id','model','link','seller','capacity','battery'
 TABLES['inventory']=tuple('id,negotiation_id,model,capacity,color,battery,seller,link,source,purchase_date,purchase_price,shipping_cost,repair_cost,other_cost,resale_price,status,notes,created_at,updated_at'.split(','))
 TABLES['sales']=tuple('id,inventory_id,sold_date,channel,payment,price,fees,cost,notes'.split(','))
 TABLES['finance_movements']=tuple('id,day,kind,amount,notes'.split(','))
+TABLES['conversation_events']=tuple('id,negotiation_id,stage,question,answer,outcome,created'.split(','))
 def snapshot(url=''):
     with connect(url) as db:
         return {t:run(db,'SELECT '+','.join(cols)+' FROM '+t,cloud=bool(url)) for t,cols in TABLES.items()}
 def restore(data,url=''):
-    previous=set(TABLES)-{'sales','finance_movements'}
+    current_previous=set(TABLES)-{'conversation_events'}
+    previous=current_previous-{'sales','finance_movements'}
     legacy=previous-{'negotiations','negotiation_events','inventory'}
-    if set(data) not in (set(TABLES),previous,previous-{'inventory'},legacy): raise ValueError('Copia incompatible')
+    if set(data) not in (set(TABLES),current_previous,previous,previous-{'inventory'},legacy): raise ValueError('Copia incompatible')
     data=dict(data)
     tables={t:c for t,c in TABLES.items() if t in data}
     if isinstance(data.get('models'),list):
@@ -68,7 +72,7 @@ def restore(data,url=''):
     for t,cols in tables.items():
         if not isinstance(data[t],list) or any(not isinstance(r,(list,tuple)) or len(r)!=len(cols) for r in data[t]): raise ValueError('Copia incompatible')
     with connect(url) as db:
-        for t in ('sales','finance_movements'):
+        for t in ('conversation_events','sales','finance_movements'):
             if t not in tables and run(db,'SELECT 1 FROM '+t+' LIMIT 1',cloud=bool(url)):
                 raise ValueError('Copia antigua con datos financieros existentes')
         if 'inventory' not in tables and run(db,'SELECT 1 FROM inventory LIMIT 1',cloud=bool(url)):
