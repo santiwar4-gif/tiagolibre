@@ -8,6 +8,7 @@ def register_sale(url, oid, day, channel, payment, price, fees, notes):
         def q(sql,args=()): return storage.run(db,sql,args,bool(url))
         rows=q('SELECT purchase_price,shipping_cost,repair_cost,other_cost,status,purchase_date FROM inventory WHERE id=?'+(' FOR UPDATE' if url else ''),(oid,))
         if not rows or rows[0][4] in ('Devuelto','Cancelado'): raise ValueError('Equipo no disponible')
+        if q("SELECT 1 FROM protection WHERE inventory_id=? AND state IN ('Solicitada','Aprobada','Enviada','Reembolso pendiente','Cerrada')",(oid,)): raise ValueError('Devolución activa o cerrada')
         if str(day)<str(rows[0][5]): raise ValueError('Fecha anterior a compra')
         q('INSERT INTO sales(id,inventory_id,sold_date,channel,payment,price,fees,cost,notes) VALUES(?,?,?,?,?,?,?,?,?)',(uuid.uuid4().hex,oid,str(day),channel,payment,price,fees,sum(rows[0][:4]),notes))
         q("UPDATE inventory SET status='Vendido',updated_at=CURRENT_TIMESTAMP WHERE id=?",(oid,))
@@ -32,6 +33,7 @@ def sales(query,url,cash):
 
 def finances(query,cash):
     st.subheader('Finanzas · COP')
+    st.caption('Registra reembolsos de Protect únicamente en Devoluciones, no nuevamente aquí.')
     initial=int(dict(query('SELECT key,value FROM settings')).get('capital_initial','0'))
     with st.form('capital'):
         value=st.number_input('Capital inicial',min_value=0,value=initial,step=100000)
