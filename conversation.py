@@ -15,7 +15,7 @@ def next_stage(rows, battery=''):
     if outcomes.get('battery')=='Sin aclarar': return 'review'
     return 'offer' if 'offer' not in outcomes else 'done'
 
-def render(query, oid, battery, ideal, maximum, cash, status):
+def render(query, oid, battery, ideal, maximum, cash, status, name=None):
     st.markdown('#### Asistente de conversación')
     st.caption('Una pregunta a la vez. Envío manual; registra únicamente respuestas reales.')
     rows=query('SELECT id,stage,question,answer,outcome,created FROM conversation_events WHERE negotiation_id=? ORDER BY created,id',(oid,))
@@ -53,7 +53,9 @@ def render(query, oid, battery, ideal, maximum, cash, status):
         return
     if stage=='done': st.success('Oferta respondida. Continúa en el registro de movimientos de negociación.'); return
     if stage=='offer':
-        amount=st.number_input('Valor de oferta COP',min_value=1,value=max(1,ideal or 1),step=10000,key='offer'+oid)
+        from evaluation import read_setting
+        cfg=read_setting(query,'bargaining_v24:'+str(name),{'initial':630000 if str(name).lower()=='iphone 13' else ideal or 1})
+        amount=st.number_input('Valor de oferta COP',min_value=1,value=max(1,int(cfg['initial'])),step=10000,key='offer'+oid)
         if maximum and amount>maximum: st.warning('Supera tu máximo de compra.')
         label=f'{amount//1000}k' if amount%1000==0 else cash(amount)
         q=f'¿Aceptas {label} para compra inmediata?'

@@ -1,7 +1,7 @@
 import json,re
 
 def assess(price,resale,cost,ideal,maximum,goal,battery,screen,bat_type,defect,policy='Revisar',minimum=75):
-    cap=min(maximum,resale-cost-goal) if maximum and maximum>0 else None
+    cap=resale-cost-max(100000,goal) if maximum and maximum>0 else None
     profit=resale-price-cost
     reasons=[]
     if screen=='Cambiada' or (battery is not None and battery<minimum) or (bat_type=='Cambiada' and policy=='No aceptar'):
@@ -11,6 +11,7 @@ def assess(price,resale,cost,ideal,maximum,goal,battery,screen,bat_type,defect,p
     if price>cap: return 'Requiere negociación',cap,profit
     if screen!='Original' or battery is None or bat_type=='Sin confirmar' or defect=='Sin confirmar': return 'Información técnica pendiente',cap,profit
     if defect!='Ninguno' or (bat_type=='Cambiada' and policy!='Aceptar'): return 'Oportunidad especial · revisar',cap,profit
+    if price>maximum: return 'Compra excepcional · revisar',cap,profit
     return ('Excelente oportunidad' if ideal and price<=ideal else 'Buena oportunidad'),cap,profit
 
 def read_setting(query,key,default):
@@ -27,7 +28,7 @@ def pct_from(text):
 
 def render(query,oid,name,battery,published,sale,costs,agreed,ideal,maximum,cash):
     import streamlit as st
-    st.markdown('#### Evaluación comercial v2.3')
+    st.markdown('#### Evaluación comercial v2.4')
     rows=query('SELECT stage,answer,outcome FROM conversation_events WHERE negotiation_id=? ORDER BY created,id',(oid,))
     original=any(s=='original' and o=='Original y funcional' for s,a,o in rows)
     pct=pct_from(battery)
@@ -64,6 +65,6 @@ def render(query,oid,name,battery,published,sale,costs,agreed,ideal,maximum,cash
             save(query,policykey,pol); st.rerun()
     if not saved: st.info('Guarda la evaluación para obtener el resultado.'); return
     result,cap,profit=assess(saved['price'],saved['resale'],costs+saved['extra'],ideal,maximum,saved['goal'],saved['battery'] if saved['known'] else None,saved['Pantalla'],saved['Tipo de batería'],saved['Defectos'],policy,saved['minimum'])
-    st.write('**'+result+'**'); st.metric('Ganancia estimada',cash(profit)); st.metric('Máximo rentable según límites',cash(max(0,cap)) if cap is not None else 'Sin configurar')
+    st.write('**'+result+'**'); st.metric('Ganancia estimada',cash(profit)); st.metric('Límite rentable excepcional',cash(max(0,cap)) if cap is not None else 'Sin configurar')
     if cap is not None and saved['price']>cap: st.caption('Reducción necesaria: '+cash(saved['price']-max(0,cap)))
     st.caption('Evaluación guardada; revisa los datos si cambian las respuestas o el precio. No autoriza compras ni verifica físicamente el equipo.')
