@@ -1,6 +1,6 @@
 import streamlit as st
-GROUPS={'Inicio':['Inicio'],'Comprar':['Oportunidades','Negociaciones','Los más baratos','Rentabilidad','Historial'],'Mis equipos':['Inventario','Envíos','Inspección','Seguridad IMEI','Devoluciones'],'Vender':['Publicaciones','Ventas'],'Mi negocio':['Finanzas','Estadísticas'],'Configuración':['Mis modelos','Telegram','Alertas','Conexión','Monitor','Almacenamiento']}
-LABELS={'Inicio':'Inicio','Oportunidades':'Buscar oportunidades','Negociaciones':'Negociar compras','Los más baratos':'Comparar precios','Rentabilidad':'Precios y ganancias','Historial':'Historial de ofertas','Inventario':'Mis equipos y fichas','Envíos':'Rastrear envíos','Inspección':'Revisar equipo','Seguridad IMEI':'Verificar IMEI','Devoluciones':'Controlar devoluciones','Publicaciones':'Preparar publicaciones','Ventas':'Registrar ventas','Finanzas':'Dinero y gastos','Estadísticas':'Resultados del negocio','Mis modelos':'Modelos y precios','Telegram':'Notificaciones Telegram','Alertas':'Alertas de compras','Conexión':'Conectar Mercado Libre','Monitor':'Monitor de compras','Almacenamiento':'Copias de seguridad'}
+GROUPS={'Inicio':['Inicio'],'Comprar':['Oportunidades','Negociaciones','Los más baratos','Rentabilidad','Historial'],'Mis equipos':['Inventario','Envíos','Inspección','Seguridad IMEI','Devoluciones'],'Vender':['Publicaciones','Ventas'],'Mi negocio':['Finanzas','Estadísticas'],'Configuración':['Mis modelos','Telegram','Alertas','Conexión','Monitor','Diagnóstico','Almacenamiento']}
+LABELS={'Inicio':'Inicio','Oportunidades':'Buscar oportunidades','Negociaciones':'Negociar compras','Los más baratos':'Comparar precios','Rentabilidad':'Precios y ganancias','Historial':'Historial de ofertas','Inventario':'Mis equipos y fichas','Envíos':'Rastrear envíos','Inspección':'Revisar equipo','Seguridad IMEI':'Verificar IMEI','Devoluciones':'Controlar devoluciones','Publicaciones':'Preparar publicaciones','Ventas':'Registrar ventas','Finanzas':'Dinero y gastos','Estadísticas':'Resultados del negocio','Mis modelos':'Modelos y precios','Telegram':'Notificaciones Telegram','Alertas':'Alertas de compras','Conexión':'Conectar Mercado Libre','Monitor':'Monitor de compras','Diagnóstico':'Estado del sistema','Almacenamiento':'Copias de seguridad'}
 HELP={'Inicio':'Consulta tus pendientes y el estado de tu negocio.','Comprar':'Encuentra equipos y negocia su compra.','Mis equipos':'Desde la compra hasta la revisión y devolución.','Vender':'Prepara publicaciones y registra ventas cobradas.','Mi negocio':'Consulta dinero, gastos y ganancias.','Configuración':'Ajustes y herramientas avanzadas.'}
 def navigate(page):
     st.session_state['tl_page']=page
@@ -32,7 +32,7 @@ def navigation():
     group=next((g for g,p in GROUPS.items() if page in p),'Inicio')
     icons={'Inicio':'🏠','Comprar':'🛒','Mis equipos':'📱','Vender':'🏷️','Mi negocio':'📊','Configuración':'⚙️'}
     st.sidebar.markdown('<div class="tl-brand">TIAGO<span>LIBRE</span></div>',unsafe_allow_html=True)
-    st.sidebar.caption('Tu negocio, paso a paso · v4.2')
+    st.sidebar.caption('Tu negocio, paso a paso · v4.3')
     for g,pages in GROUPS.items():
         st.sidebar.button(icons[g]+' '+g,key='group_'+g,type='primary' if g==group else 'secondary',use_container_width=True,on_click=navigate,args=(pages[0],))
     if group!='Inicio':

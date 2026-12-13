@@ -2,7 +2,7 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v4.2',page_icon='📱',layout='wide',initial_sidebar_state='collapsed')
+st.set_page_config(page_title='Tiagolibre v4.3',page_icon='📱',layout='wide',initial_sidebar_state='collapsed')
 import ui
 ui.style()
 def secret(k):
@@ -27,12 +27,20 @@ if not st.session_state.get('authenticated'):
 import storage, json
 url=str(secret('DATABASE_URL')).strip()
 try:
-    storage.init(url)
+    if not st.session_state.get("tl_storage_ready_43"):
+        storage.init(url)
+        st.session_state["tl_storage_ready_43"]=True
 except Exception:
     st.error('No se pudo inicializar el almacenamiento. Revisa DATABASE_URL o los permisos. No se usará una base alternativa automáticamente.')
     st.stop()
 def query(sql,args=()):
-    return storage.query(sql,args,url)
+    start=time.perf_counter()
+    try:
+        return storage.query(sql,args,url)
+    finally:
+        stats=st.session_state.setdefault("tl_query_stats",[])
+        stats.append(round((time.perf_counter()-start)*1000,1))
+        del stats[:-100]
 def send_message(message):
     token=secret('TELEGRAM_TOKEN'); chat=secret('TELEGRAM_CHAT_ID')
     if not token or not chat: return False
@@ -237,6 +245,9 @@ elif page=='Conexión':
                 st.rerun()
         st.info('Los tokens se conservan únicamente en esta sesión. No se guardan en copias ni en Supabase. La renovación es manual; el motor sigue en simulación.')
 
+elif page=='Diagnóstico':
+    import diagnostics
+    diagnostics.render(query,url,secret)
 elif page=='Monitor':
     st.subheader('Motor Supabase Cron · simulación')
     settings=dict(query('SELECT key,value FROM settings'))
@@ -257,7 +268,12 @@ elif page=='Monitor':
 else:
     st.subheader('Almacenamiento y copias de seguridad')
     st.info('PostgreSQL en la nube' if url else 'SQLite local: puede perderse al reiniciar el alojamiento.')
-    st.download_button('Descargar copia JSON',json.dumps(storage.snapshot(url),ensure_ascii=False,default=str), 'tiagolibre_backup.json','application/json')
+    if st.button('Preparar copia JSON'):
+        st.session_state['tl_backup']=json.dumps(storage.snapshot(url),ensure_ascii=False,default=str)
+    if 'tl_backup' in st.session_state:
+        st.download_button('Descargar copia JSON',st.session_state['tl_backup'],'tiagolibre_backup.json','application/json')
+        if st.button('Descartar copia preparada'):
+            st.session_state.pop('tl_backup',None); st.rerun()
     st.warning('Restaurar reemplaza todos los modelos, ofertas, ajustes, alertas y negociaciones incluidas en la copia de la base activa. Descarga una copia antes.')
     upload=st.file_uploader('Copia JSON de Tiagolibre',type=['json'])
     confirm=st.checkbox('Confirmo reemplazar los datos de la base activa')

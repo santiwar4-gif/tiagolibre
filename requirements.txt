@@ -5,3 +5,5 @@ pandas>=2,<3
 psycopg[binary]>=3.2,<4
 
 holidays>=0.60,<1
+
+psycopg-pool>=3.2,<4

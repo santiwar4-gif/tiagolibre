@@ -1,4 +1,10 @@
 import sqlite3, os
+from functools import lru_cache
+
+@lru_cache(maxsize=4)
+def _pool(url):
+    from psycopg_pool import ConnectionPool
+    return ConnectionPool(conninfo=url, min_size=0, max_size=4, timeout=10, max_idle=120, kwargs={"connect_timeout":10,"prepare_threshold":None}, open=True)
 CONVERSATION_DDL="CREATE TABLE IF NOT EXISTS conversation_events(id TEXT PRIMARY KEY, negotiation_id TEXT NOT NULL REFERENCES negotiations(id) ON DELETE CASCADE, stage TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', outcome TEXT NOT NULL DEFAULT '', created TEXT NOT NULL)"
 from contextlib import contextmanager
 COMMERCIAL=[('iPhone XR', 500000, 200000, 330000, 450000, 450000), ('iPhone 11', 600000, 250000, 380000, 450000, 450000), ('iPhone 12', 700000, 400000, 500000, 650000, 650000), ('iPhone 13', 1000000, 600000, 700000, 800000, 900000), ('iPhone 14', 1200000, 650000, 780000, 840000, 840000), ('iPhone 15', 1700000, 1000000, 1200000, 1400000, 1400000), ('iPhone 15 Pro', 2000000, 1450000, 1600000, 1800000, 1800000), ('iPhone 16', 2000000, 1450000, 1600000, 1800000, 1800000)]
@@ -6,8 +12,7 @@ DEFAULTS=[(r[0],r[1]) for r in COMMERCIAL]
 @contextmanager
 def connect(url=''):
     if url:
-        import psycopg
-        with psycopg.connect(url,connect_timeout=10) as db: yield db
+        with _pool(url).connection() as db: yield db
     else:
         db=sqlite3.connect(os.getenv('TIAGO_DB','tiagolibre.db'),timeout=15)
         db.execute('PRAGMA foreign_keys=ON')
