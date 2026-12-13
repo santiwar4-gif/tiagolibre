@@ -26,11 +26,15 @@ if st.sidebar.button('Cerrar sesión'):
     st.session_state.clear(); st.rerun()
 import storage, json
 url=str(secret('DATABASE_URL')).strip()
+
 try:
     storage.init(url)
-except Exception:
-    st.error('No se pudo inicializar el almacenamiento. Revisa DATABASE_URL o los permisos. No se usará una base alternativa automáticamente.')
+except Exception as e:
+    st.error("No se pudo inicializar el almacenamiento.")
+    st.write("Tipo de error:", type(e).__name__)
+    st.write("Código SQL:", getattr(e, "sqlstate", None))
     st.stop()
+
 def query(sql,args=()):
     return storage.query(sql,args,url)
 def send_message(message):
