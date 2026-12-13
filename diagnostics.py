@@ -5,7 +5,7 @@ import requests
 def render(query,url,secret):
     st.caption('Pruebas bajo demanda. No modifican datos ni envían mensajes.')
     st.write('Almacenamiento:', 'Supabase / PostgreSQL' if url else 'SQLite local')
-    st.write('Versión: 4.3')
+    st.write('Versión: 4.4')
     samples=st.session_state.get('tl_query_stats',[])
     if samples:
         st.metric('Mediana de consultas recientes',f'{statistics.median(samples):.1f} ms')

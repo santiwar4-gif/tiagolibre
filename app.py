@@ -2,7 +2,7 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v4.3',page_icon='📱',layout='wide',initial_sidebar_state='collapsed')
+st.set_page_config(page_title='Tiagolibre v4.4',page_icon='📱',layout='wide',initial_sidebar_state='collapsed')
 import ui
 ui.style()
 def secret(k):
@@ -27,9 +27,9 @@ if not st.session_state.get('authenticated'):
 import storage, json
 url=str(secret('DATABASE_URL')).strip()
 try:
-    if not st.session_state.get("tl_storage_ready_43"):
+    if not st.session_state.get("tl_storage_ready_44"):
         storage.init(url)
-        st.session_state["tl_storage_ready_43"]=True
+        st.session_state["tl_storage_ready_44"]=True
 except Exception:
     st.error('No se pudo inicializar el almacenamiento. Revisa DATABASE_URL o los permisos. No se usará una base alternativa automáticamente.')
     st.stop()
@@ -112,6 +112,18 @@ elif page=='Rentabilidad':
         costs=st.number_input('Gastos adicionales',min_value=0,value=0,step=5000)
         a,b,c=st.columns(3); a.metric('Inversión',cash(purchase+costs)); b.metric('Ganancia estimada',cash(sale-purchase-costs)); c.metric('Rentabilidad',f'{(sale-purchase-costs)/(purchase+costs):.2%}')
         st.caption('Estimación condicionada a la negociación y venta. No verifica estado del equipo.')
+elif page=='Compradores':
+    import seller
+    seller.render(query,url,cash,send_message)
+elif page=='Agenda':
+    import seller
+    seller.agenda(query,send_message)
+elif page=='Perfil comercial':
+    import seller
+    seller.settings(query)
+elif page=='Multimedia':
+    import gallery
+    gallery.storage_panel(query,secret)
 elif page=='Publicaciones':
     import publications
     publications.render(query,cash)
@@ -139,7 +151,7 @@ elif page=='Inspección':
 elif page=='Inventario':
     import inventory
     import equipment
-    equipment.render(query,url,cash,models,commercial,send_message)
+    equipment.render(query,url,cash,models,commercial,send_message,secret)
 elif page=='Negociaciones':
     import negotiations
     negotiations.render(query,models,commercial,cash)

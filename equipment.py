@@ -3,7 +3,7 @@ from html import escape
 import streamlit as st
 import inventory
 
-TABS=['Resumen','Compra','Envío','Inspección','Seguridad IMEI','Devolución','Publicación','Venta']
+TABS=['Resumen','Compra','Envío','Inspección','Seguridad IMEI','Devolución','Publicación','Fotos','Compradores','Venta']
 
 def summary(query,oid):
     rows=query('''SELECT i.model,i.capacity,i.color,i.battery,i.status,i.purchase_date,
@@ -28,7 +28,7 @@ def next_step(r,issues):
     if issues: return 'Compra' if issues==['El equipo no está disponible para venta.'] else 'Inspección'
     return 'Venta' if r[12] else 'Publicación'
 
-def render(query,url,cash,models,commercial,send):
+def render(query,url,cash,models,commercial,send,secret):
     oid=st.session_state.get('tl_equipment_id')
     if not oid:
         with st.expander('＋ Registrar equipo comprado'):
@@ -100,6 +100,12 @@ def render(query,url,cash,models,commercial,send):
     elif tab=='Publicación':
         import publications
         publications.render(query,cash,oid)
+    elif tab=='Fotos':
+        import gallery
+        gallery.render(query,secret,oid)
+    elif tab=='Compradores':
+        import seller
+        seller.render(query,url,cash,send,oid)
     elif tab=='Venta':
         import finance
         finance.sales(query,url,cash,oid)

@@ -51,6 +51,9 @@ def init(url=''):
         if not url: run(db,'CREATE TABLE IF NOT EXISTS imei_checks(id TEXT PRIMARY KEY, inventory_id TEXT NOT NULL REFERENCES inventory(id), imei TEXT NOT NULL, source TEXT NOT NULL, result TEXT NOT NULL, checked TEXT NOT NULL, notes TEXT NOT NULL, evidence_name TEXT NOT NULL, evidence_data TEXT NOT NULL)')
         if not url:
             for sql in ['CREATE TABLE IF NOT EXISTS shipments (id TEXT PRIMARY KEY, inventory_id TEXT NOT NULL REFERENCES inventory(id), carrier TEXT NOT NULL, guide TEXT NOT NULL, state TEXT NOT NULL, location TEXT NOT NULL, updated TEXT NOT NULL, received DATE, UNIQUE(carrier,guide))', 'CREATE TABLE IF NOT EXISTS shipment_events (id TEXT PRIMARY KEY, shipment_id TEXT NOT NULL REFERENCES shipments(id), state TEXT NOT NULL, location TEXT NOT NULL, event_time TEXT NOT NULL, recorded TEXT NOT NULL, notes TEXT NOT NULL)']: run(db,sql)
+        if not url:
+            from seller_schema import DDL
+            for table, definition in DDL.items(): run(db,"CREATE TABLE IF NOT EXISTS "+table+" ("+definition+")")
         columns=('buy_ideal','buy_max','resale_min','resale_max')
         existing={r[1] for r in db.execute('PRAGMA table_info(models)')} if not url else set()
         for col in columns:
@@ -78,18 +81,20 @@ TABLES['imei_checks']=tuple('id,inventory_id,imei,source,result,checked,notes,ev
 TABLES['publications']=tuple('inventory_id,channel,asking,target,minimum,fees,state,link,details,updated'.split(','))
 TABLES['shipments']=tuple('id,inventory_id,carrier,guide,state,location,updated,received'.split(','))
 TABLES['shipment_events']=tuple('id,shipment_id,state,location,event_time,recorded,notes'.split(','))
+TABLES.update({'buyer_threads':tuple('id,inventory_id,buyer,channel,first_price,floor,state,created'.split(',')), 'buyer_events':tuple('id,thread_id,message,reply,offer,kind,created'.split(',')), 'buyer_meetings':tuple('id,thread_id,place,scheduled,state,created'.split(',')), 'commercial_media':tuple('id,inventory_id,path,mime,bytes,label,keep,created'.split(',')), 'seller_alerts':tuple('id,message,sent,created'.split(','))})
 def snapshot(url=''):
     with connect(url) as db:
         return {t:run(db,'SELECT '+','.join(cols)+' FROM '+t,cloud=bool(url)) for t,cols in TABLES.items()}
 def restore(data,url=''):
-    v36=set(TABLES)-{'shipments','shipment_events'}
+    v43=set(TABLES)-{'buyer_threads','buyer_events','buyer_meetings','commercial_media','seller_alerts'}
+    v36=v43-{'shipments','shipment_events'}
     v33=v36-{'publications'}
     v32=v33-{'imei_checks'}
     base=v32-{'protection','protection_refunds','protection_alerts'}
     current_previous=base-{'conversation_events','inspections'}
     previous=current_previous-{'sales','finance_movements'}
     legacy=previous-{'negotiations','negotiation_events','inventory'}
-    if set(data) not in (set(TABLES),v36,v33,v32,base,base-{'inspections'},current_previous,previous,previous-{'inventory'},legacy): raise ValueError('Copia incompatible')
+    if set(data) not in (set(TABLES),v43,v36,v33,v32,base,base-{'inspections'},current_previous,previous,previous-{'inventory'},legacy): raise ValueError('Copia incompatible')
     data=dict(data)
     tables={t:c for t,c in TABLES.items() if t in data}
     if isinstance(data.get('models'),list):
@@ -98,7 +103,7 @@ def restore(data,url=''):
     for t,cols in tables.items():
         if not isinstance(data[t],list) or any(not isinstance(r,(list,tuple)) or len(r)!=len(cols) for r in data[t]): raise ValueError('Copia incompatible')
     with connect(url) as db:
-        for t in ('shipment_events','shipments','publications','imei_checks','protection_alerts','protection_refunds','protection','inspections','conversation_events','sales','finance_movements'):
+        for t in ('buyer_events','buyer_meetings','buyer_threads','commercial_media','seller_alerts','shipment_events','shipments','publications','imei_checks','protection_alerts','protection_refunds','protection','inspections','conversation_events','sales','finance_movements'):
             if t not in tables and run(db,'SELECT 1 FROM '+t+' LIMIT 1',cloud=bool(url)):
                 raise ValueError('Copia antigua con datos financieros existentes')
         if 'inventory' not in tables and run(db,'SELECT 1 FROM inventory LIMIT 1',cloud=bool(url)):
