@@ -1,5 +1,5 @@
 import streamlit as st
-GROUPS={'Panel':['Inicio'],'Comprar':['Oportunidades','Los más baratos','Historial','Negociaciones','Rentabilidad'],'Gestionar':['Inventario','Inspección','Seguridad IMEI','Devoluciones','Ventas','Finanzas','Estadísticas'],'Configuración':['Mis modelos','Telegram','Alertas','Conexión','Monitor','Almacenamiento']}
+GROUPS={'Panel':['Inicio'],'Comprar':['Oportunidades','Los más baratos','Historial','Negociaciones','Rentabilidad'],'Gestionar':['Inventario','Inspección','Seguridad IMEI','Devoluciones','Publicaciones','Ventas','Finanzas','Estadísticas'],'Configuración':['Mis modelos','Telegram','Alertas','Conexión','Monitor','Almacenamiento']}
 def navigate(page):
     group=next(g for g,pages in GROUPS.items() if page in pages)
     st.session_state['nav_group']=group
@@ -17,6 +17,6 @@ def style():
     </style>''',unsafe_allow_html=True)
 def navigation():
     st.sidebar.markdown('<div class="tl-brand">TIAGO<span>LIBRE</span></div>',unsafe_allow_html=True)
-    st.sidebar.caption('DARK EDITION · V3.3')
+    st.sidebar.caption('DARK EDITION · V3.6')
     group=st.sidebar.radio('Área',list(GROUPS),key='nav_group')
     return st.sidebar.radio('Módulo',GROUPS[group],key='nav_'+group)

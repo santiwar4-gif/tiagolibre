@@ -42,6 +42,7 @@ def init(url=''):
             run(db,'CREATE TABLE IF NOT EXISTS protection (inventory_id TEXT PRIMARY KEY REFERENCES inventory(id), received DATE NOT NULL, deadline DATE NOT NULL, state TEXT NOT NULL, requested DATE, claim TEXT NOT NULL, tracking TEXT NOT NULL, notes TEXT NOT NULL, alert_day DATE NOT NULL)')
             run(db,'CREATE TABLE IF NOT EXISTS protection_refunds (id TEXT PRIMARY KEY REFERENCES finance_movements(id), inventory_id TEXT NOT NULL REFERENCES protection(inventory_id), day DATE NOT NULL, amount INTEGER NOT NULL CHECK(amount>0))')
             run(db,'CREATE TABLE IF NOT EXISTS protection_alerts (id TEXT PRIMARY KEY, created TEXT NOT NULL)')
+        if not url: run(db,'CREATE TABLE IF NOT EXISTS publications (\n inventory_id TEXT NOT NULL REFERENCES inventory(id), channel TEXT NOT NULL,\n asking INTEGER NOT NULL, target INTEGER NOT NULL, minimum INTEGER NOT NULL,\n fees INTEGER NOT NULL, state TEXT NOT NULL, link TEXT NOT NULL,\n details TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY(inventory_id,channel))')
         if not url: run(db,'CREATE TABLE IF NOT EXISTS imei_checks(id TEXT PRIMARY KEY, inventory_id TEXT NOT NULL REFERENCES inventory(id), imei TEXT NOT NULL, source TEXT NOT NULL, result TEXT NOT NULL, checked TEXT NOT NULL, notes TEXT NOT NULL, evidence_name TEXT NOT NULL, evidence_data TEXT NOT NULL)')
         columns=('buy_ideal','buy_max','resale_min','resale_max')
         existing={r[1] for r in db.execute('PRAGMA table_info(models)')} if not url else set()
@@ -67,16 +68,18 @@ TABLES['protection']=tuple('inventory_id,received,deadline,state,requested,claim
 TABLES['protection_refunds']=tuple('id,inventory_id,day,amount'.split(','))
 TABLES['protection_alerts']=('id','created')
 TABLES['imei_checks']=tuple('id,inventory_id,imei,source,result,checked,notes,evidence_name,evidence_data'.split(','))
+TABLES['publications']=tuple('inventory_id,channel,asking,target,minimum,fees,state,link,details,updated'.split(','))
 def snapshot(url=''):
     with connect(url) as db:
         return {t:run(db,'SELECT '+','.join(cols)+' FROM '+t,cloud=bool(url)) for t,cols in TABLES.items()}
 def restore(data,url=''):
-    v32=set(TABLES)-{'imei_checks'}
+    v33=set(TABLES)-{'publications'}
+    v32=v33-{'imei_checks'}
     base=v32-{'protection','protection_refunds','protection_alerts'}
     current_previous=base-{'conversation_events','inspections'}
     previous=current_previous-{'sales','finance_movements'}
     legacy=previous-{'negotiations','negotiation_events','inventory'}
-    if set(data) not in (set(TABLES),v32,base,base-{'inspections'},current_previous,previous,previous-{'inventory'},legacy): raise ValueError('Copia incompatible')
+    if set(data) not in (set(TABLES),v33,v32,base,base-{'inspections'},current_previous,previous,previous-{'inventory'},legacy): raise ValueError('Copia incompatible')
     data=dict(data)
     tables={t:c for t,c in TABLES.items() if t in data}
     if isinstance(data.get('models'),list):
@@ -85,7 +88,7 @@ def restore(data,url=''):
     for t,cols in tables.items():
         if not isinstance(data[t],list) or any(not isinstance(r,(list,tuple)) or len(r)!=len(cols) for r in data[t]): raise ValueError('Copia incompatible')
     with connect(url) as db:
-        for t in ('imei_checks','protection_alerts','protection_refunds','protection','inspections','conversation_events','sales','finance_movements'):
+        for t in ('publications','imei_checks','protection_alerts','protection_refunds','protection','inspections','conversation_events','sales','finance_movements'):
             if t not in tables and run(db,'SELECT 1 FROM '+t+' LIMIT 1',cloud=bool(url)):
                 raise ValueError('Copia antigua con datos financieros existentes')
         if 'inventory' not in tables and run(db,'SELECT 1 FROM inventory LIMIT 1',cloud=bool(url)):

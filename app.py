@@ -2,7 +2,7 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v3.3',page_icon='📱',layout='wide')
+st.set_page_config(page_title='Tiagolibre v3.6',page_icon='📱',layout='wide')
 import ui
 ui.style()
 def secret(k):
@@ -100,6 +100,9 @@ elif page=='Rentabilidad':
         costs=st.number_input('Gastos adicionales',min_value=0,value=0,step=5000)
         a,b,c=st.columns(3); a.metric('Inversión',cash(purchase+costs)); b.metric('Ganancia estimada',cash(sale-purchase-costs)); c.metric('Rentabilidad',f'{(sale-purchase-costs)/(purchase+costs):.2%}')
         st.caption('Estimación condicionada a la negociación y venta. No verifica estado del equipo.')
+elif page=='Publicaciones':
+    import publications
+    publications.render(query,cash)
 elif page=='Ventas':
     import finance
     finance.sales(query,url,cash)
@@ -141,7 +144,7 @@ elif page=='Telegram':
     else: st.warning('Configura TELEGRAM_TOKEN y TELEGRAM_CHAT_ID en Streamlit Secrets.')
     if st.button('Enviar alerta de prueba',disabled=not(token and chat)):
         try:
-            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v3.3 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
+            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v3.6 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
             if r.ok and r.json().get('ok'): st.success('Mensaje enviado.')
             else: st.error(f'Telegram rechazó la solicitud (HTTP {r.status_code}). Revisa tus credenciales.')
         except requests.RequestException: st.error('No se pudo conectar con Telegram.')
