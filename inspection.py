@@ -11,10 +11,16 @@ def valid_imei(s):
 def render(query,cash):
     st.subheader('Tiagolibre Inspect · v3.1')
     st.caption('Registro manual de 3uTools y pruebas físicas. No realiza consultas externas.')
-    rows=query("SELECT id,model,capacity,status,purchase_date,purchase_price,shipping_cost,repair_cost,other_cost,resale_price FROM inventory ORDER BY created_at DESC")
+    rows=query("SELECT id,model,capacity,status,purchase_date FROM inventory ORDER BY created_at DESC")
     if not rows: st.info('Registra primero un equipo en Inventario.'); return
     r=st.selectbox('Equipo',rows,format_func=lambda x:f'{x[1]} · {x[2]} · TL-{x[0][:8]} · {x[3]}')
     oid=r[0]
+    pricing=query('SELECT purchase_price,shipping_cost,repair_cost,other_cost,resale_price FROM inventory WHERE id=?',(oid,))
+    if not pricing or len(pricing[0]) != 5:
+        st.error('No se pudieron recuperar los precios del equipo. Revisa Inventario.')
+        return
+    purchase_price, shipping_cost, repair_cost, other_cost, resale_price = pricing[0]
+    invested=sum(int(v or 0) for v in (purchase_price,shipping_cost,repair_cost,other_cost))
     history=query('SELECT id,created,payload,evidence_name,evidence_data FROM inspections WHERE inventory_id=? ORDER BY created DESC',(oid,))
     if history:
         st.caption(f'{len(history)} inspecciones guardadas')
@@ -40,12 +46,12 @@ def render(query,cash):
             st.markdown('**'+group+'**')
             for name in items: checks[name]=st.selectbox(name,OPTIONS,index=OPTIONS.index(old.get('checks',{}).get(name,'Pendiente')),key=oid+name)
         repair=st.number_input('Reparación adicional estimada (no contabilizada)',min_value=0,value=old.get('repair',0))
-        resale=st.number_input('Reventa revisada estimada',min_value=0,value=old.get('resale',r[9]))
+        resale=st.number_input('Reventa revisada estimada',min_value=0,value=int(old.get('resale',resale_price) or 0))
         notes=st.text_area('Observaciones',value=old.get('notes',''))
         decisions=['Pendiente','Evaluar venta','Evaluar reparación','Evaluar devolución']
         decision=st.selectbox('Decisión propuesta',decisions,index=decisions.index(old.get('decision','Pendiente')))
         submit=st.form_submit_button('Guardar inspección')
-    profit=resale-sum(r[5:9])-repair
+    profit=resale-invested-repair
     st.metric('Ganancia proyectada',cash(profit)); st.caption('Estimación; no modifica finanzas ni inventario.')
     if profit<100000: st.warning('Ganancia inferior a $100.000.')
     if battery!=-1 and battery<75: st.warning('Batería inferior al 75%.')
