@@ -9,6 +9,7 @@ def connect(url=''):
         with psycopg.connect(url,connect_timeout=10) as db: yield db
     else:
         db=sqlite3.connect(os.getenv('TIAGO_DB','tiagolibre.db'),timeout=15)
+        db.execute('PRAGMA foreign_keys=ON')
         try:
             with db: yield db
         finally: db.close()
@@ -21,6 +22,7 @@ def run(db,sql,args=(),cloud=False):
     cur=db.execute(sql,args)
     return cur.fetchall() if cur.description else []
 NEG_DDL=['CREATE TABLE IF NOT EXISTS negotiations(id TEXT PRIMARY KEY,model TEXT NOT NULL,link TEXT NOT NULL,seller TEXT NOT NULL,capacity TEXT NOT NULL,battery TEXT NOT NULL,notes TEXT NOT NULL,published INTEGER NOT NULL,resale INTEGER NOT NULL,costs INTEGER NOT NULL,agreed INTEGER,status TEXT NOT NULL,created TEXT NOT NULL,updated TEXT NOT NULL)', 'CREATE TABLE IF NOT EXISTS negotiation_events(id TEXT PRIMARY KEY,negotiation_id TEXT NOT NULL,kind TEXT NOT NULL,amount INTEGER,notes TEXT NOT NULL,created TEXT NOT NULL)']
+INV_DDL="CREATE TABLE IF NOT EXISTS inventory(id TEXT PRIMARY KEY, negotiation_id TEXT UNIQUE REFERENCES negotiations(id) ON DELETE SET NULL, model TEXT NOT NULL, capacity TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT '', battery TEXT NOT NULL DEFAULT '', seller TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'Mercado Libre Colombia', purchase_date DATE NOT NULL DEFAULT CURRENT_DATE, purchase_price INTEGER NOT NULL CHECK(purchase_price>0), shipping_cost INTEGER NOT NULL DEFAULT 0 CHECK(shipping_cost>=0), repair_cost INTEGER NOT NULL DEFAULT 0 CHECK(repair_cost>=0), other_cost INTEGER NOT NULL DEFAULT 0 CHECK(other_cost>=0), resale_price INTEGER NOT NULL DEFAULT 0 CHECK(resale_price>=0), status TEXT NOT NULL DEFAULT 'Comprado', notes TEXT NOT NULL DEFAULT '', created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"
 def init(url=''):
     with connect(url) as db:
         for sql in ['CREATE TABLE IF NOT EXISTS models(name TEXT PRIMARY KEY, price INTEGER, active INTEGER)','CREATE TABLE IF NOT EXISTS offers(id TEXT PRIMARY KEY, model TEXT, price INTEGER, date TEXT)','CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT)','CREATE TABLE IF NOT EXISTS alerts(id TEXT PRIMARY KEY, model TEXT, price INTEGER, date TEXT, kind TEXT)']:
@@ -29,6 +31,7 @@ def init(url=''):
             db.execute('ALTER TABLE offers ADD COLUMN date TEXT')
         if not url:
             for sql in NEG_DDL: run(db,sql)
+            run(db,INV_DDL)
         columns=('buy_ideal','buy_max','resale_min','resale_max')
         existing={r[1] for r in db.execute('PRAGMA table_info(models)')} if not url else set()
         for col in columns:
@@ -44,12 +47,13 @@ def query(sql,args=(),url=''):
     with connect(url) as db: return run(db,sql,args,bool(url))
 TABLES={'models':('name','price','active','buy_ideal','buy_max','resale_min','resale_max'),'offers':('id','model','price','date'),'settings':('key','value'),'alerts':('id','model','price','date','kind')}
 TABLES.update({'negotiations':('id','model','link','seller','capacity','battery','notes','published','resale','costs','agreed','status','created','updated'),'negotiation_events':('id','negotiation_id','kind','amount','notes','created')})
+TABLES['inventory']=tuple('id,negotiation_id,model,capacity,color,battery,seller,link,source,purchase_date,purchase_price,shipping_cost,repair_cost,other_cost,resale_price,status,notes,created_at,updated_at'.split(','))
 def snapshot(url=''):
     with connect(url) as db:
         return {t:run(db,'SELECT '+','.join(cols)+' FROM '+t,cloud=bool(url)) for t,cols in TABLES.items()}
 def restore(data,url=''):
-    legacy=set(TABLES)-{'negotiations','negotiation_events'}
-    if set(data) not in (set(TABLES),legacy): raise ValueError('Copia incompatible')
+    legacy=set(TABLES)-{'negotiations','negotiation_events','inventory'}
+    if set(data) not in (set(TABLES),set(TABLES)-{'inventory'},legacy): raise ValueError('Copia incompatible')
     data=dict(data)
     tables={t:c for t,c in TABLES.items() if t in data}
     if isinstance(data.get('models'),list):
@@ -58,6 +62,9 @@ def restore(data,url=''):
     for t,cols in tables.items():
         if not isinstance(data[t],list) or any(not isinstance(r,(list,tuple)) or len(r)!=len(cols) for r in data[t]): raise ValueError('Copia incompatible')
     with connect(url) as db:
-        for t,cols in tables.items():
+        if 'inventory' not in tables and run(db,'SELECT 1 FROM inventory LIMIT 1',cloud=bool(url)):
+            raise ValueError('No se puede restaurar una copia antigua con inventario existente')
+        for t in reversed(tables):
             run(db,'DELETE FROM '+t,cloud=bool(url))
+        for t,cols in tables.items():
             for row in data[t]: run(db,'INSERT INTO '+t+'('+','.join(cols)+') VALUES('+','.join('?' for _ in cols)+')',tuple(row),bool(url))

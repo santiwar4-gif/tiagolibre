@@ -2,7 +2,7 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v1.8',page_icon='📱',layout='wide')
+st.set_page_config(page_title='Tiagolibre v1.9',page_icon='📱',layout='wide')
 def secret(k):
     try: return st.secrets.get(k,'')
     except Exception: return ''
@@ -41,9 +41,9 @@ def send_message(message):
         return r.ok and r.json().get('ok') is True
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
-st.title('Tiagolibre v1.8')
+st.title('Tiagolibre v1.9')
 st.warning('MODO DEMOSTRACIÓN · Datos simulados. Las ofertas y el monitor automático siguen siendo ficticios. OAuth es una prueba independiente.')
-page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Rentabilidad','Negociaciones','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Monitor','Almacenamiento'])
+page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Rentabilidad','Negociaciones','Inventario','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Monitor','Almacenamiento'])
 models=query('SELECT name,price,active FROM models ORDER BY name'); active=[m for m in models if m[2]]
 commercial={r[0]:r[1:] for r in query('SELECT name,buy_ideal,buy_max,resale_min,resale_max FROM models')}
 def evaluate(name,price,limit):
@@ -93,6 +93,9 @@ elif page=='Rentabilidad':
         costs=st.number_input('Gastos adicionales',min_value=0,value=0,step=5000)
         a,b,c=st.columns(3); a.metric('Inversión',cash(purchase+costs)); b.metric('Ganancia estimada',cash(sale-purchase-costs)); c.metric('Rentabilidad',f'{(sale-purchase-costs)/(purchase+costs):.2%}')
         st.caption('Estimación condicionada a la negociación y venta. No verifica estado del equipo.')
+elif page=='Inventario':
+    import inventory
+    inventory.render(query,models,commercial,cash)
 elif page=='Negociaciones':
     import negotiations
     negotiations.render(query,models,commercial,cash)
@@ -113,7 +116,7 @@ elif page=='Telegram':
     else: st.warning('Configura TELEGRAM_TOKEN y TELEGRAM_CHAT_ID en Streamlit Secrets.')
     if st.button('Enviar alerta de prueba',disabled=not(token and chat)):
         try:
-            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v1.8 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
+            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v1.9 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
             if r.ok and r.json().get('ok'): st.success('Mensaje enviado.')
             else: st.error(f'Telegram rechazó la solicitud (HTTP {r.status_code}). Revisa tus credenciales.')
         except requests.RequestException: st.error('No se pudo conectar con Telegram.')
