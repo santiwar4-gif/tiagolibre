@@ -2,7 +2,7 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v1.6',page_icon='📱',layout='wide')
+st.set_page_config(page_title='Tiagolibre v1.7',page_icon='📱',layout='wide')
 def secret(k):
     try: return st.secrets.get(k,'')
     except Exception: return ''
@@ -41,10 +41,17 @@ def send_message(message):
         return r.ok and r.json().get('ok') is True
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
-st.title('Tiagolibre v1.6')
+st.title('Tiagolibre v1.7')
 st.warning('MODO DEMOSTRACIÓN · Datos simulados. Las ofertas y el monitor automático siguen siendo ficticios. OAuth es una prueba independiente.')
-page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Monitor','Almacenamiento'])
-models=query('SELECT * FROM models ORDER BY name'); active=[m for m in models if m[2]]
+page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Rentabilidad','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Monitor','Almacenamiento'])
+models=query('SELECT name,price,active FROM models ORDER BY name'); active=[m for m in models if m[2]]
+commercial={r[0]:r[1:] for r in query('SELECT name,buy_ideal,buy_max,resale_min,resale_max FROM models')}
+def evaluate(name,price,limit):
+    lo,hi,sl,sh=commercial.get(name,(None,)*4)
+    if not all(isinstance(x,int) and x>0 for x in (lo,hi,sl,sh)) or lo>hi or sl>sh:
+        return 'Precios comerciales pendientes'
+    status='Fuera del límite' if price>limit else 'Excelente oportunidad' if price<=lo else 'Buena oportunidad' if price<=hi else 'Negociable'
+    return f'{status} | Oferta inicial: {cash(min(price,lo))} | Máximo a pagar: {cash(hi)} | Reducción mínima: {cash(max(0,price-hi))} ({max(0,price-hi)/max(price,1):.1%}) | Ganancia bruta potencial: {cash(sl-min(price,hi))} a {cash(sh-min(price,lo))}'
 if page=='Inicio':
     a,b,c=st.columns(3); a.metric('Modelos activos',len(active)); b.metric('Oportunidades simuladas',query('SELECT COUNT(*) FROM offers WHERE date IS NOT NULL')[0][0]); c.metric('Mercado Libre','Autorizado en sesión' if st.session_state.get('ml_tokens') else 'Pendiente')
     if st.button('Simular nuevas publicaciones'):
@@ -56,21 +63,42 @@ elif page=='Mis modelos':
     for name,price,on in models:
         with st.form('edit'+name):
             st.write(name); a,b,c=st.columns(3); p=a.number_input('Máximo COP',min_value=1000,value=price,step=10000); enabled=b.checkbox('Activo',value=bool(on)); delete=c.checkbox('Eliminar')
+            lo,hi,sl,sh=commercial.get(name,(None,)*4)
+            d,e,f,g=st.columns(4)
+            lo=d.number_input('Compra ideal',min_value=0,value=lo or 0,step=10000)
+            hi=e.number_input('Compra máxima',min_value=0,value=hi or 0,step=10000)
+            sl=f.number_input('Reventa mínima',min_value=0,value=sl or 0,step=10000)
+            sh=g.number_input('Reventa máxima',min_value=0,value=sh or 0,step=10000)
             if st.form_submit_button('Guardar'):
                 if delete: query('DELETE FROM models WHERE name=?',(name,))
-                else: query('UPDATE models SET price=?,active=? WHERE name=?',(p,int(enabled),name))
-                st.rerun()
+                elif any((lo,hi,sl,sh)) and not (0<lo<=hi<=p and 0<sl<=sh): st.error('Completa los cuatro precios y verifica los rangos. Compra máxima no debe superar el límite de búsqueda.')
+                else: query('UPDATE models SET price=?,active=?,buy_ideal=?,buy_max=?,resale_min=?,resale_max=? WHERE name=?',(p,int(enabled),lo or None,hi or None,sl or None,sh or None,name)); st.rerun()
+                if delete: st.rerun()
     with st.form('new'):
         n=st.text_input('Nuevo modelo'); p=st.number_input('Precio máximo COP',min_value=1000,value=1000000,step=10000)
         if st.form_submit_button('Agregar'):
             if not n.strip() or 'mini' in n.lower() or any(n.strip().lower()==m[0].lower() for m in models): st.error('Nombre vacío, Mini o duplicado.')
-            else: query('INSERT INTO models VALUES(?,?,1)',(n.strip(),p)); st.rerun()
+            else: query('INSERT INTO models(name,price,active) VALUES(?,?,1)',(n.strip(),p)); st.rerun()
+elif page=='Rentabilidad':
+    st.subheader('Evaluador de negociación')
+    if not models: st.info('Agrega un modelo primero.')
+    else:
+        name=st.selectbox('Modelo',[m[0] for m in models])
+        limit=next(m[1] for m in models if m[0]==name)
+        lo,hi,sl,sh=commercial[name]
+        published=st.number_input('Precio publicado',min_value=1,value=limit,step=10000,key='pub'+name)
+        st.write(evaluate(name,published,limit))
+        purchase=st.number_input('Precio negociado estimado',min_value=1,value=min(published,lo or published),step=10000,key='buy'+name)
+        sale=st.number_input('Reventa estimada',min_value=0,value=(sl+sh)//2 if sl and sh else 0,step=10000,key='sale'+name)
+        costs=st.number_input('Gastos adicionales',min_value=0,value=0,step=5000)
+        a,b,c=st.columns(3); a.metric('Inversión',cash(purchase+costs)); b.metric('Ganancia estimada',cash(sale-purchase-costs)); c.metric('Rentabilidad',f'{(sale-purchase-costs)/(purchase+costs):.2%}')
+        st.caption('Estimación condicionada a la negociación y venta. No verifica estado del equipo.')
 elif page in ('Oportunidades','Los más baratos'):
     for n,p,_ in active:
         st.subheader(n)
         rows=query('SELECT price,date FROM offers WHERE date IS NOT NULL AND model=? AND price<=? ORDER BY '+('price ASC LIMIT 5' if page=='Los más baratos' else 'date DESC'),(n,p))
         if not rows: st.caption('Sin resultados simulados.')
-        for i,(price,date) in enumerate(rows): st.write(('🏆 ' if i==0 and page=='Los más baratos' else '')+cash(price)+' · '+cash(p-price)+' bajo el límite · '+date[:19])
+        for i,(price,date) in enumerate(rows): st.write(('🏆 ' if i==0 and page=='Los más baratos' else '')+cash(price)+' · '+cash(p-price)+' bajo el límite · '+date[:19]); st.caption(evaluate(n,price,p))
 elif page=='Historial':
     import pandas as pd
     rows=query('SELECT model,price,date FROM offers WHERE date IS NOT NULL ORDER BY date'); df=pd.DataFrame(rows,columns=['Modelo','Precio COP','Fecha UTC']); st.dataframe(df,use_container_width=True)
@@ -82,7 +110,7 @@ elif page=='Telegram':
     else: st.warning('Configura TELEGRAM_TOKEN y TELEGRAM_CHAT_ID en Streamlit Secrets.')
     if st.button('Enviar alerta de prueba',disabled=not(token and chat)):
         try:
-            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v1.6 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
+            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v1.7 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
             if r.ok and r.json().get('ok'): st.success('Mensaje enviado.')
             else: st.error(f'Telegram rechazó la solicitud (HTTP {r.status_code}). Revisa tus credenciales.')
         except requests.RequestException: st.error('No se pudo conectar con Telegram.')
@@ -96,7 +124,7 @@ elif page=='Alertas':
         for oid,name,price,limit in rows:
             previous=query('SELECT MIN(price) FROM alerts WHERE model=?',(name,))[0][0]
             kind='Nuevo mínimo notificado' if previous is None or price<previous else 'Oportunidad'
-            if not send_message(f'TIAGOLIBRE · SIMULACIÓN\n{kind}\n{name}: {cash(price)} COP\nBajo límite: {cash(limit-price)} COP\nNo es una publicación real.'):
+            if not send_message(f'TIAGOLIBRE · SIMULACIÓN\n{kind}\n{name}: {cash(price)} COP\nBajo límite: {cash(limit-price)} COP\n{evaluate(name,price,limit)}\nNo es una publicación real.'):
                 st.error('Envío fallido. Revisa Telegram.'); break
             query('INSERT OR IGNORE INTO alerts VALUES(?,?,?,?,?)',(oid,name,price,datetime.datetime.now(datetime.timezone.utc).isoformat(),kind)); count+=1
         st.info(f'Alertas enviadas: {count}')

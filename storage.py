@@ -1,6 +1,7 @@
 import sqlite3, os
 from contextlib import contextmanager
-DEFAULTS=[('iPhone 11',600000),('iPhone 12',700000),('iPhone 13',1000000),('iPhone 14',1200000),('iPhone 15',1700000),('iPhone 15 Pro',2000000),('iPhone 16',2000000)]
+COMMERCIAL=[('iPhone XR', 500000, 200000, 330000, 450000, 450000), ('iPhone 11', 600000, 250000, 380000, 450000, 450000), ('iPhone 12', 700000, 400000, 500000, 650000, 650000), ('iPhone 13', 1000000, 600000, 700000, 800000, 900000), ('iPhone 14', 1200000, 650000, 780000, 840000, 840000), ('iPhone 15', 1700000, 1000000, 1200000, 1400000, 1400000), ('iPhone 15 Pro', 2000000, 1450000, 1600000, 1800000, 1800000), ('iPhone 16', 2000000, 1450000, 1600000, 1800000, 1800000)]
+DEFAULTS=[(r[0],r[1]) for r in COMMERCIAL]
 @contextmanager
 def connect(url=''):
     if url:
@@ -25,17 +26,29 @@ def init(url=''):
             run(db,sql,cloud=bool(url))
         if not url and 'date' not in {r[1] for r in db.execute('PRAGMA table_info(offers)')}:
             db.execute('ALTER TABLE offers ADD COLUMN date TEXT')
+        columns=('buy_ideal','buy_max','resale_min','resale_max')
+        existing={r[1] for r in db.execute('PRAGMA table_info(models)')} if not url else set()
+        for col in columns:
+            if url or col not in existing: run(db,'ALTER TABLE models ADD COLUMN '+('IF NOT EXISTS ' if url else '')+col+' INTEGER',cloud=bool(url))
         if not run(db,"SELECT 1 FROM settings WHERE key='initialized'",cloud=bool(url)):
-            for n,p in DEFAULTS: run(db,'INSERT OR IGNORE INTO models VALUES(?,?,1)',(n,p),bool(url))
+            for n,p in DEFAULTS: run(db,'INSERT OR IGNORE INTO models(name,price,active) VALUES(?,?,1)',(n,p),bool(url))
             run(db,"INSERT OR IGNORE INTO settings VALUES('initialized','1')",cloud=bool(url))
+        if not run(db,"SELECT 1 FROM settings WHERE key='commercial_v17'",cloud=bool(url)):
+            for n,limit,lo,hi,sl,sh in COMMERCIAL:
+                run(db,'UPDATE models SET buy_ideal=?,buy_max=?,resale_min=?,resale_max=? WHERE LOWER(name)=LOWER(?) AND buy_ideal IS NULL AND buy_max IS NULL AND resale_min IS NULL AND resale_max IS NULL',(lo,hi,sl,sh,n),bool(url))
+            run(db,"INSERT OR IGNORE INTO settings VALUES('commercial_v17','1')",cloud=bool(url))
 def query(sql,args=(),url=''):
     with connect(url) as db: return run(db,sql,args,bool(url))
-TABLES={'models':('name','price','active'),'offers':('id','model','price','date'),'settings':('key','value'),'alerts':('id','model','price','date','kind')}
+TABLES={'models':('name','price','active','buy_ideal','buy_max','resale_min','resale_max'),'offers':('id','model','price','date'),'settings':('key','value'),'alerts':('id','model','price','date','kind')}
 def snapshot(url=''):
     with connect(url) as db:
         return {t:run(db,'SELECT '+','.join(cols)+' FROM '+t,cloud=bool(url)) for t,cols in TABLES.items()}
 def restore(data,url=''):
     if set(data)!=set(TABLES): raise ValueError('Copia incompatible')
+    data=dict(data)
+    if isinstance(data.get('models'),list):
+        defaults={r[0].lower():r[2:] for r in COMMERCIAL}
+        data['models']=[list(r)+list(defaults.get(str(r[0]).lower(),(None,)*4)) if isinstance(r,(list,tuple)) and len(r)==3 else r for r in data['models']]
     for t,cols in TABLES.items():
         if not isinstance(data[t],list) or any(not isinstance(r,(list,tuple)) or len(r)!=len(cols) for r in data[t]): raise ValueError('Copia incompatible')
     with connect(url) as db:
