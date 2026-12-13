@@ -1,9 +1,14 @@
 import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
-st.set_page_config(page_title='Tiagolibre v1.2.1',page_icon='📱',layout='wide')
+import secrets, hashlib, base64, time
+from urllib.parse import urlencode, urlsplit, parse_qs
+st.set_page_config(page_title='Tiagolibre v2.1',page_icon='📱',layout='wide')
 def secret(k):
     try: return st.secrets.get(k,'')
     except Exception: return ''
+if 'code' in st.query_params or 'error' in st.query_params:
+    st.info('Retorno de Mercado Libre: copia la URL de esta pestaña y vuelve a la pestaña original de Tiagolibre para completar la conexión. No compartas la URL.')
+    st.stop()
 password=str(secret('APP_PASSWORD'))
 if not password or len(password)<16:
     st.error('Configura APP_PASSWORD en Secrets (mínimo 16 caracteres).')
@@ -19,23 +24,15 @@ if not st.session_state.get('authenticated'):
     st.stop()
 if st.sidebar.button('Cerrar sesión'):
     st.session_state.clear(); st.rerun()
-@st.cache_resource
-def init():
-    db=sqlite3.connect(os.getenv('TIAGO_DB','tiagolibre.db'))
-    db.executescript('CREATE TABLE IF NOT EXISTS models(name TEXT PRIMARY KEY, price INTEGER, active INTEGER); CREATE TABLE IF NOT EXISTS offers(id TEXT PRIMARY KEY, model TEXT, price INTEGER, date TEXT); CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT);')
-    cols={r[1] for r in db.execute('PRAGMA table_info(offers)')}
-    if 'date' not in cols:
-        db.execute('ALTER TABLE offers ADD COLUMN date TEXT')
-        # Old real listings are retained but excluded from demo queries.
-    if not db.execute("SELECT 1 FROM settings WHERE key='initialized'").fetchone():
-        db.executemany('INSERT OR IGNORE INTO models VALUES(?,?,1)', [('iPhone 11',600000),('iPhone 12',700000),('iPhone 13',1000000),('iPhone 14',1200000),('iPhone 15',1700000),('iPhone 15 Pro',2000000),('iPhone 16',2000000)])
-        db.execute("INSERT INTO settings VALUES('initialized','1')")
-    db.commit(); db.close(); return True
-init()
+import storage, json
+url=str(secret('DATABASE_URL')).strip()
+try:
+    storage.init(url)
+except Exception:
+    st.error('No se pudo inicializar el almacenamiento. Revisa DATABASE_URL o los permisos. No se usará una base alternativa automáticamente.')
+    st.stop()
 def query(sql,args=()):
-    with sqlite3.connect(os.getenv('TIAGO_DB','tiagolibre.db')) as db:
-        return db.execute(sql,args).fetchall()
-query('CREATE TABLE IF NOT EXISTS alerts(id TEXT PRIMARY KEY, model TEXT, price INTEGER, date TEXT, kind TEXT)')
+    return storage.query(sql,args,url)
 def send_message(message):
     token=secret('TELEGRAM_TOKEN'); chat=secret('TELEGRAM_CHAT_ID')
     if not token or not chat: return False
@@ -44,12 +41,19 @@ def send_message(message):
         return r.ok and r.json().get('ok') is True
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
-st.title('Tiagolibre v1.2.1')
-st.warning('MODO DEMOSTRACIÓN · Datos simulados. Mercado Libre no conectado. No hay monitoreo automático real.')
-page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión'])
-models=query('SELECT * FROM models ORDER BY name'); active=[m for m in models if m[2]]
+st.title('Tiagolibre v2.1')
+st.warning('MODO DEMOSTRACIÓN · Datos simulados. Las ofertas y el monitor automático siguen siendo ficticios. OAuth es una prueba independiente.')
+page=st.sidebar.radio('Menú',['Inicio','Mis modelos','Rentabilidad','Negociaciones','Inventario','Ventas','Finanzas','Estadísticas','Oportunidades','Los más baratos','Historial','Telegram','Alertas','Conexión','Monitor','Almacenamiento'])
+models=query('SELECT name,price,active FROM models ORDER BY name'); active=[m for m in models if m[2]]
+commercial={r[0]:r[1:] for r in query('SELECT name,buy_ideal,buy_max,resale_min,resale_max FROM models')}
+def evaluate(name,price,limit):
+    lo,hi,sl,sh=commercial.get(name,(None,)*4)
+    if not all(isinstance(x,int) and x>0 for x in (lo,hi,sl,sh)) or lo>hi or sl>sh:
+        return 'Precios comerciales pendientes'
+    status='Fuera del límite' if price>limit else 'Excelente oportunidad' if price<=lo else 'Buena oportunidad' if price<=hi else 'Negociable'
+    return f'{status} | Oferta inicial: {cash(min(price,lo))} | Máximo a pagar: {cash(hi)} | Reducción mínima: {cash(max(0,price-hi))} ({max(0,price-hi)/max(price,1):.1%}) | Ganancia bruta potencial: {cash(sl-min(price,hi))} a {cash(sh-min(price,lo))}'
 if page=='Inicio':
-    a,b,c=st.columns(3); a.metric('Modelos activos',len(active)); b.metric('Oportunidades simuladas',query('SELECT COUNT(*) FROM offers WHERE date IS NOT NULL')[0][0]); c.metric('Mercado Libre','Pendiente')
+    a,b,c=st.columns(3); a.metric('Modelos activos',len(active)); b.metric('Oportunidades simuladas',query('SELECT COUNT(*) FROM offers WHERE date IS NOT NULL')[0][0]); c.metric('Mercado Libre','Autorizado en sesión' if st.session_state.get('ml_tokens') else 'Pendiente')
     if st.button('Simular nuevas publicaciones'):
         for name,limit,_ in active:
             query('INSERT INTO offers(id,model,price,date) VALUES(?,?,?,?)',(uuid.uuid4().hex,name,round(limit*random.uniform(.55,1.15)/1000)*1000,datetime.datetime.now(datetime.timezone.utc).isoformat()))
@@ -59,21 +63,57 @@ elif page=='Mis modelos':
     for name,price,on in models:
         with st.form('edit'+name):
             st.write(name); a,b,c=st.columns(3); p=a.number_input('Máximo COP',min_value=1000,value=price,step=10000); enabled=b.checkbox('Activo',value=bool(on)); delete=c.checkbox('Eliminar')
+            lo,hi,sl,sh=commercial.get(name,(None,)*4)
+            d,e,f,g=st.columns(4)
+            lo=d.number_input('Compra ideal',min_value=0,value=lo or 0,step=10000)
+            hi=e.number_input('Compra máxima',min_value=0,value=hi or 0,step=10000)
+            sl=f.number_input('Reventa mínima',min_value=0,value=sl or 0,step=10000)
+            sh=g.number_input('Reventa máxima',min_value=0,value=sh or 0,step=10000)
             if st.form_submit_button('Guardar'):
                 if delete: query('DELETE FROM models WHERE name=?',(name,))
-                else: query('UPDATE models SET price=?,active=? WHERE name=?',(p,int(enabled),name))
-                st.rerun()
+                elif any((lo,hi,sl,sh)) and not (0<lo<=hi<=p and 0<sl<=sh): st.error('Completa los cuatro precios y verifica los rangos. Compra máxima no debe superar el límite de búsqueda.')
+                else: query('UPDATE models SET price=?,active=?,buy_ideal=?,buy_max=?,resale_min=?,resale_max=? WHERE name=?',(p,int(enabled),lo or None,hi or None,sl or None,sh or None,name)); st.rerun()
+                if delete: st.rerun()
     with st.form('new'):
         n=st.text_input('Nuevo modelo'); p=st.number_input('Precio máximo COP',min_value=1000,value=1000000,step=10000)
         if st.form_submit_button('Agregar'):
             if not n.strip() or 'mini' in n.lower() or any(n.strip().lower()==m[0].lower() for m in models): st.error('Nombre vacío, Mini o duplicado.')
-            else: query('INSERT INTO models VALUES(?,?,1)',(n.strip(),p)); st.rerun()
+            else: query('INSERT INTO models(name,price,active) VALUES(?,?,1)',(n.strip(),p)); st.rerun()
+elif page=='Rentabilidad':
+    st.subheader('Evaluador de negociación')
+    if not models: st.info('Agrega un modelo primero.')
+    else:
+        name=st.selectbox('Modelo',[m[0] for m in models])
+        limit=next(m[1] for m in models if m[0]==name)
+        lo,hi,sl,sh=commercial[name]
+        published=st.number_input('Precio publicado',min_value=1,value=limit,step=10000,key='pub'+name)
+        st.write(evaluate(name,published,limit))
+        purchase=st.number_input('Precio negociado estimado',min_value=1,value=min(published,lo or published),step=10000,key='buy'+name)
+        sale=st.number_input('Reventa estimada',min_value=0,value=(sl+sh)//2 if sl and sh else 0,step=10000,key='sale'+name)
+        costs=st.number_input('Gastos adicionales',min_value=0,value=0,step=5000)
+        a,b,c=st.columns(3); a.metric('Inversión',cash(purchase+costs)); b.metric('Ganancia estimada',cash(sale-purchase-costs)); c.metric('Rentabilidad',f'{(sale-purchase-costs)/(purchase+costs):.2%}')
+        st.caption('Estimación condicionada a la negociación y venta. No verifica estado del equipo.')
+elif page=='Ventas':
+    import finance
+    finance.sales(query,url,cash)
+elif page=='Finanzas':
+    import finance
+    finance.finances(query,cash)
+elif page=='Estadísticas':
+    import analytics
+    analytics.render(query,cash)
+elif page=='Inventario':
+    import inventory
+    inventory.render(query,models,commercial,cash)
+elif page=='Negociaciones':
+    import negotiations
+    negotiations.render(query,models,commercial,cash)
 elif page in ('Oportunidades','Los más baratos'):
     for n,p,_ in active:
         st.subheader(n)
         rows=query('SELECT price,date FROM offers WHERE date IS NOT NULL AND model=? AND price<=? ORDER BY '+('price ASC LIMIT 5' if page=='Los más baratos' else 'date DESC'),(n,p))
         if not rows: st.caption('Sin resultados simulados.')
-        for i,(price,date) in enumerate(rows): st.write(('🏆 ' if i==0 and page=='Los más baratos' else '')+cash(price)+' · '+cash(p-price)+' bajo el límite · '+date[:19])
+        for i,(price,date) in enumerate(rows): st.write(('🏆 ' if i==0 and page=='Los más baratos' else '')+cash(price)+' · '+cash(p-price)+' bajo el límite · '+date[:19]); st.caption(evaluate(n,price,p))
 elif page=='Historial':
     import pandas as pd
     rows=query('SELECT model,price,date FROM offers WHERE date IS NOT NULL ORDER BY date'); df=pd.DataFrame(rows,columns=['Modelo','Precio COP','Fecha UTC']); st.dataframe(df,use_container_width=True)
@@ -85,7 +125,7 @@ elif page=='Telegram':
     else: st.warning('Configura TELEGRAM_TOKEN y TELEGRAM_CHAT_ID en Streamlit Secrets.')
     if st.button('Enviar alerta de prueba',disabled=not(token and chat)):
         try:
-            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v1.2.1 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
+            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v2.1 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
             if r.ok and r.json().get('ok'): st.success('Mensaje enviado.')
             else: st.error(f'Telegram rechazó la solicitud (HTTP {r.status_code}). Revisa tus credenciales.')
         except requests.RequestException: st.error('No se pudo conectar con Telegram.')
@@ -94,19 +134,108 @@ elif page=='Alertas':
     enabled=st.checkbox('Permitir alertas simuladas',value=bool(query("SELECT 1 FROM settings WHERE key='demo_alerts' AND value='1'")))
     query("INSERT OR REPLACE INTO settings VALUES('demo_alerts',?)",(str(int(enabled)),))
     if st.button('Enviar oportunidades simuladas pendientes',disabled=not enabled):
-        rows=query('SELECT o.id,o.model,o.price,m.price FROM offers o JOIN models m ON m.name=o.model WHERE o.date IS NOT NULL AND m.active=1 AND o.price<=m.price AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.id=o.id) ORDER BY o.date LIMIT 20')
+        rows=query('SELECT o.id,o.model,o.price,m.price FROM offers o JOIN models m ON m.name=o.model WHERE o.date IS NOT NULL AND substr(o.id,1,10)<>? AND m.active=1 AND o.price<=m.price AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.id=o.id) ORDER BY o.date LIMIT 20', ('auto-demo-',))
         count=0
         for oid,name,price,limit in rows:
             previous=query('SELECT MIN(price) FROM alerts WHERE model=?',(name,))[0][0]
             kind='Nuevo mínimo notificado' if previous is None or price<previous else 'Oportunidad'
-            if not send_message(f'TIAGOLIBRE · SIMULACIÓN\n{kind}\n{name}: {cash(price)} COP\nBajo límite: {cash(limit-price)} COP\nNo es una publicación real.'):
+            if not send_message(f'TIAGOLIBRE · SIMULACIÓN\n{kind}\n{name}: {cash(price)} COP\nBajo límite: {cash(limit-price)} COP\n{evaluate(name,price,limit)}\nNo es una publicación real.'):
                 st.error('Envío fallido. Revisa Telegram.'); break
             query('INSERT OR IGNORE INTO alerts VALUES(?,?,?,?,?)',(oid,name,price,datetime.datetime.now(datetime.timezone.utc).isoformat(),kind)); count+=1
         st.info(f'Alertas enviadas: {count}')
     st.dataframe(query('SELECT model,price,date,kind FROM alerts ORDER BY date DESC'),column_config={0:'Modelo',1:'Precio',2:'Fecha',3:'Tipo'})
+elif page=='Conexión':
+    st.subheader('Mercado Libre · OAuth 2.0 + PKCE')
+    client_id=str(secret('ML_CLIENT_ID')).strip()
+    client_secret=str(secret('ML_CLIENT_SECRET')).strip()
+    redirect=str(secret('ML_REDIRECT_URI')).strip()
+    if not all((client_id,client_secret,redirect)):
+        st.warning('Configura ML_CLIENT_ID, ML_CLIENT_SECRET y ML_REDIRECT_URI en Secrets.')
+    else:
+        def exchange(payload):
+            try:
+                r=requests.post('https://api.mercadolibre.com/oauth/token',data=payload,timeout=20,allow_redirects=False)
+                if not r.ok:
+                    st.error(f'Mercado Libre rechazó la autorización (HTTP {r.status_code}).')
+                    return False
+                data=r.json()
+                if not data.get('access_token'):
+                    st.error('Respuesta sin token de acceso.'); return False
+                st.session_state.ml_tokens=data
+                st.session_state.ml_expiry=time.time()+int(data.get('expires_in',0))
+                return True
+            except (requests.RequestException,ValueError):
+                st.error('No se pudo completar la comunicación con Mercado Libre.'); return False
+        if st.button('Preparar autorización nueva'):
+            verifier=secrets.token_urlsafe(64)
+            state=secrets.token_urlsafe(32)
+            challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
+            st.session_state.ml_pending={'verifier':verifier,'state':state,'created':time.time(),'url':'https://auth.mercadolibre.com.co/authorization?'+urlencode({'response_type':'code','client_id':client_id,'redirect_uri':redirect,'state':state,'code_challenge':challenge,'code_challenge_method':'S256'})}
+        pending=st.session_state.get('ml_pending')
+        if pending:
+            st.markdown('[Autorizar Mercado Libre en otra pestaña]('+pending['url']+')')
+            st.caption('Mantén esta pestaña abierta. Abre el enlace en otra pestaña. Tras autorizar, copia la URL completa de retorno y pégala aquí, en la pestaña original. No la compartas.')
+            with st.form('ml_callback',clear_on_submit=True):
+                callback=st.text_input('URL de retorno',type='password')
+                submit=st.form_submit_button('Completar conexión')
+            if submit:
+                try:
+                    actual=urlsplit(callback.strip()); expected=urlsplit(redirect)
+                    params=parse_qs(actual.query)
+                    valid=(actual.scheme,actual.netloc,actual.path)==(expected.scheme,expected.netloc,expected.path) and time.time()-pending['created']<600 and hmac.compare_digest(params.get('state',[''])[0],pending['state']) and bool(params.get('code',[''])[0])
+                except ValueError: valid=False
+                if not valid: st.error('Retorno inválido, expirado o sin código. Prepara una autorización nueva.')
+                else:
+                    st.session_state.pop('ml_pending',None)
+                    if exchange({'grant_type':'authorization_code','client_id':client_id,'client_secret':client_secret,'code':params['code'][0],'redirect_uri':redirect,'code_verifier':pending['verifier']}):
+                        st.success('Autorización obtenida.'); st.rerun()
+        tokens=st.session_state.get('ml_tokens')
+        if tokens:
+            st.success('Autorización obtenida en esta sesión.')
+            if st.button('Renovar autorización'):
+                if not tokens.get('refresh_token'): st.error('No hay token de renovación. Autoriza nuevamente.')
+                elif exchange({'grant_type':'refresh_token','client_id':client_id,'client_secret':client_secret,'refresh_token':tokens['refresh_token']}): st.rerun()
+            if st.button('Probar acceso a la API'):
+                if time.time()>=st.session_state.get('ml_expiry',0):
+                    st.warning('Token vencido. Renueva la autorización.')
+                else:
+                    for label,endpoint,params in [('Identidad','https://api.mercadolibre.com/users/me',{}),('Búsqueda Colombia','https://api.mercadolibre.com/sites/MCO/search',{'q':'iphone 13','condition':'used','limit':1})]:
+                        try:
+                            r=requests.get(endpoint,params=params,headers={'Authorization':'Bearer '+tokens['access_token']},timeout=15,allow_redirects=False)
+                            st.write(f'{label}: HTTP {r.status_code}')
+                            if r.ok and label=='Búsqueda Colombia': st.write('Resultados informados:',r.json().get('paging',{}).get('total','No informado'))
+                        except (requests.RequestException,ValueError): st.error(f'{label}: error de comunicación.')
+            if st.button('Desconectar sesión local'):
+                for k in ('ml_tokens','ml_expiry','ml_pending'): st.session_state.pop(k,None)
+                st.rerun()
+        st.info('Los tokens se conservan únicamente en esta sesión. No se guardan en copias ni en Supabase. La renovación es manual; el motor sigue en simulación.')
+
+elif page=='Monitor':
+    st.subheader('Motor Supabase Cron · simulación')
+    settings=dict(query('SELECT key,value FROM settings'))
+    st.write('Última ejecución UTC:',settings.get('monitor_last_run') or 'Sin contacto')
+    st.write('Modo:',settings.get('monitor_mode','Sin configurar'))
+    st.write('Intervalo configurado:',settings.get('monitor_interval','60'),'segundos')
+    enabled=st.checkbox('Habilitar procesamiento automático',value=settings.get('monitor_enabled')=='1',disabled=not url)
+    if st.button('Guardar estado del monitor',disabled=not url):
+        query("UPDATE settings SET value=? WHERE key='monitor_enabled'",(str(int(enabled)),)); st.rerun()
+    st.caption('Pausar evita el procesamiento, pero Cron continúa invocando la función. Para detener las invocaciones, desactiva el job en Supabase.')
+    if url:
+        try:
+            rows=query('SELECT started_at,status,models_checked,offers_found,alerts_sent FROM monitor_runs ORDER BY id DESC LIMIT 20')
+            import pandas as pd
+            st.dataframe(pd.DataFrame(rows,columns=['Inicio UTC','Estado','Modelos','Ofertas ficticias','Alertas']),use_container_width=True)
+        except Exception: st.warning('No se pudo consultar monitor_runs. Revisa permisos de la base.')
+
 else:
-    st.info('Mercado Libre: pendiente de credenciales y permisos. OAuth todavía no implementado.')
-    st.caption('Frecuencia deseada para el futuro monitor (no activa búsquedas).')
-    current=query("SELECT value FROM settings WHERE key='interval'")
-    interval=st.number_input('Segundos',min_value=60,value=int(current[0][0]) if current else 60,step=60)
-    if st.button('Guardar intervalo'): query("INSERT OR REPLACE INTO settings VALUES('interval',?)",(str(interval),)); st.success('Preferencia guardada.')
+    st.subheader('Almacenamiento y copias de seguridad')
+    st.info('PostgreSQL en la nube' if url else 'SQLite local: puede perderse al reiniciar el alojamiento.')
+    st.download_button('Descargar copia JSON',json.dumps(storage.snapshot(url),ensure_ascii=False,default=str), 'tiagolibre_backup.json','application/json')
+    st.warning('Restaurar reemplaza todos los modelos, ofertas, ajustes, alertas y negociaciones incluidas en la copia de la base activa. Descarga una copia antes.')
+    upload=st.file_uploader('Copia JSON de Tiagolibre',type=['json'])
+    confirm=st.checkbox('Confirmo reemplazar los datos de la base activa')
+    if st.button('Restaurar copia',disabled=not(upload and confirm)):
+        try:
+            storage.restore(json.load(upload),url)
+            st.success('Copia restaurada.'); st.rerun()
+        except Exception: st.error('No se pudo restaurar la copia. La transacción se revirtió.')
