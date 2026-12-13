@@ -34,6 +34,7 @@ def init(url=''):
             for sql in NEG_DDL: run(db,sql)
             run(db,CONVERSATION_DDL)
             run(db,INV_DDL)
+            run(db,"CREATE TABLE IF NOT EXISTS inspections (\n id TEXT PRIMARY KEY, inventory_id TEXT NOT NULL REFERENCES inventory(id),\n created TEXT NOT NULL, payload TEXT NOT NULL, evidence_name TEXT NOT NULL DEFAULT '', evidence_data TEXT NOT NULL DEFAULT ''\n)")
             run(db,'CREATE TABLE IF NOT EXISTS sales (\n id TEXT PRIMARY KEY, inventory_id TEXT NOT NULL UNIQUE REFERENCES inventory(id),\n sold_date DATE NOT NULL, channel TEXT NOT NULL, payment TEXT NOT NULL,\n price INTEGER NOT NULL CHECK(price>0), fees INTEGER NOT NULL CHECK(fees>=0),\n cost INTEGER NOT NULL CHECK(cost>0), notes TEXT NOT NULL\n)')
             run(db,"CREATE TABLE IF NOT EXISTS finance_movements (\n id TEXT PRIMARY KEY, day DATE NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('Aporte','Retiro','Gasto general','Reembolso compra')),\n amount INTEGER NOT NULL CHECK(amount>0), notes TEXT NOT NULL\n)")
 
@@ -56,14 +57,15 @@ TABLES['inventory']=tuple('id,negotiation_id,model,capacity,color,battery,seller
 TABLES['sales']=tuple('id,inventory_id,sold_date,channel,payment,price,fees,cost,notes'.split(','))
 TABLES['finance_movements']=tuple('id,day,kind,amount,notes'.split(','))
 TABLES['conversation_events']=tuple('id,negotiation_id,stage,question,answer,outcome,created'.split(','))
+TABLES['inspections']=tuple('id,inventory_id,created,payload,evidence_name,evidence_data'.split(','))
 def snapshot(url=''):
     with connect(url) as db:
         return {t:run(db,'SELECT '+','.join(cols)+' FROM '+t,cloud=bool(url)) for t,cols in TABLES.items()}
 def restore(data,url=''):
-    current_previous=set(TABLES)-{'conversation_events'}
+    current_previous=set(TABLES)-{'conversation_events','inspections'}
     previous=current_previous-{'sales','finance_movements'}
     legacy=previous-{'negotiations','negotiation_events','inventory'}
-    if set(data) not in (set(TABLES),current_previous,previous,previous-{'inventory'},legacy): raise ValueError('Copia incompatible')
+    if set(data) not in (set(TABLES),set(TABLES)-{'inspections'},current_previous,previous,previous-{'inventory'},legacy): raise ValueError('Copia incompatible')
     data=dict(data)
     tables={t:c for t,c in TABLES.items() if t in data}
     if isinstance(data.get('models'),list):
@@ -72,7 +74,7 @@ def restore(data,url=''):
     for t,cols in tables.items():
         if not isinstance(data[t],list) or any(not isinstance(r,(list,tuple)) or len(r)!=len(cols) for r in data[t]): raise ValueError('Copia incompatible')
     with connect(url) as db:
-        for t in ('conversation_events','sales','finance_movements'):
+        for t in ('inspections','conversation_events','sales','finance_movements'):
             if t not in tables and run(db,'SELECT 1 FROM '+t+' LIMIT 1',cloud=bool(url)):
                 raise ValueError('Copia antigua con datos financieros existentes')
         if 'inventory' not in tables and run(db,'SELECT 1 FROM inventory LIMIT 1',cloud=bool(url)):
