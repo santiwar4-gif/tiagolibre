@@ -48,8 +48,11 @@ def render(query,models,commercial,cash):
             st.write(capacity,color,battery,seller,str(date)); st.caption(source)
             if valid_url(link): st.link_button('Abrir publicación',link)
             total=price+shipping+repair+other; st.metric('Costo total',cash(total)); st.metric('Ganancia estimada',cash(sale-total)); st.caption(f'Rentabilidad estimada: {(sale-total)/total:.2%}')
+            if query('SELECT 1 FROM sales WHERE inventory_id=?',(oid,)):
+                st.info('Venta registrada: costos y estado bloqueados.')
+                continue
             with st.form('inv_edit'+oid):
-                state=st.selectbox('Estado',STATES,index=STATES.index(status)); p=st.number_input('Compra real',min_value=1,value=price); sh=st.number_input('Transporte',min_value=0,value=shipping); re=st.number_input('Reparación',min_value=0,value=repair); ot=st.number_input('Otros gastos',min_value=0,value=other); s=st.number_input('Reventa estimada',min_value=0,value=sale); n=st.text_area('Observaciones',value=notes)
+                state=st.selectbox('Estado',[x for x in STATES if x!='Vendido' or status=='Vendido'],index=[x for x in STATES if x!='Vendido' or status=='Vendido'].index(status)); p=st.number_input('Compra real',min_value=1,value=price); sh=st.number_input('Transporte',min_value=0,value=shipping); re=st.number_input('Reparación',min_value=0,value=repair); ot=st.number_input('Otros gastos',min_value=0,value=other); s=st.number_input('Reventa estimada',min_value=0,value=sale); n=st.text_area('Observaciones',value=notes)
                 if st.form_submit_button('Guardar equipo'):
                     query('UPDATE inventory SET status=?,purchase_price=?,shipping_cost=?,repair_cost=?,other_cost=?,resale_price=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=?',(state,p,sh,re,ot,s,n,oid)); st.rerun()
-            st.caption('Vendido es solo un estado; el registro financiero de ventas llegará en v2.0.')
+            st.caption('Registra las ventas cobradas en el menú Ventas.')

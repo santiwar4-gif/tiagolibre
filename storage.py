@@ -32,6 +32,9 @@ def init(url=''):
         if not url:
             for sql in NEG_DDL: run(db,sql)
             run(db,INV_DDL)
+            run(db,'CREATE TABLE IF NOT EXISTS sales (\n id TEXT PRIMARY KEY, inventory_id TEXT NOT NULL UNIQUE REFERENCES inventory(id),\n sold_date DATE NOT NULL, channel TEXT NOT NULL, payment TEXT NOT NULL,\n price INTEGER NOT NULL CHECK(price>0), fees INTEGER NOT NULL CHECK(fees>=0),\n cost INTEGER NOT NULL CHECK(cost>0), notes TEXT NOT NULL\n)')
+            run(db,"CREATE TABLE IF NOT EXISTS finance_movements (\n id TEXT PRIMARY KEY, day DATE NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('Aporte','Retiro','Gasto general','Reembolso compra')),\n amount INTEGER NOT NULL CHECK(amount>0), notes TEXT NOT NULL\n)")
+
         columns=('buy_ideal','buy_max','resale_min','resale_max')
         existing={r[1] for r in db.execute('PRAGMA table_info(models)')} if not url else set()
         for col in columns:
@@ -48,12 +51,15 @@ def query(sql,args=(),url=''):
 TABLES={'models':('name','price','active','buy_ideal','buy_max','resale_min','resale_max'),'offers':('id','model','price','date'),'settings':('key','value'),'alerts':('id','model','price','date','kind')}
 TABLES.update({'negotiations':('id','model','link','seller','capacity','battery','notes','published','resale','costs','agreed','status','created','updated'),'negotiation_events':('id','negotiation_id','kind','amount','notes','created')})
 TABLES['inventory']=tuple('id,negotiation_id,model,capacity,color,battery,seller,link,source,purchase_date,purchase_price,shipping_cost,repair_cost,other_cost,resale_price,status,notes,created_at,updated_at'.split(','))
+TABLES['sales']=tuple('id,inventory_id,sold_date,channel,payment,price,fees,cost,notes'.split(','))
+TABLES['finance_movements']=tuple('id,day,kind,amount,notes'.split(','))
 def snapshot(url=''):
     with connect(url) as db:
         return {t:run(db,'SELECT '+','.join(cols)+' FROM '+t,cloud=bool(url)) for t,cols in TABLES.items()}
 def restore(data,url=''):
-    legacy=set(TABLES)-{'negotiations','negotiation_events','inventory'}
-    if set(data) not in (set(TABLES),set(TABLES)-{'inventory'},legacy): raise ValueError('Copia incompatible')
+    previous=set(TABLES)-{'sales','finance_movements'}
+    legacy=previous-{'negotiations','negotiation_events','inventory'}
+    if set(data) not in (set(TABLES),previous,previous-{'inventory'},legacy): raise ValueError('Copia incompatible')
     data=dict(data)
     tables={t:c for t,c in TABLES.items() if t in data}
     if isinstance(data.get('models'),list):
@@ -62,6 +68,9 @@ def restore(data,url=''):
     for t,cols in tables.items():
         if not isinstance(data[t],list) or any(not isinstance(r,(list,tuple)) or len(r)!=len(cols) for r in data[t]): raise ValueError('Copia incompatible')
     with connect(url) as db:
+        for t in ('sales','finance_movements'):
+            if t not in tables and run(db,'SELECT 1 FROM '+t+' LIMIT 1',cloud=bool(url)):
+                raise ValueError('Copia antigua con datos financieros existentes')
         if 'inventory' not in tables and run(db,'SELECT 1 FROM inventory LIMIT 1',cloud=bool(url)):
             raise ValueError('No se puede restaurar una copia antigua con inventario existente')
         for t in reversed(tables):
