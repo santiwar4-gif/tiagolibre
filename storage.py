@@ -20,12 +20,15 @@ def run(db,sql,args=(),cloud=False):
             sql=sql.replace('INSERT OR REPLACE','INSERT',1)+' ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value'
     cur=db.execute(sql,args)
     return cur.fetchall() if cur.description else []
+NEG_DDL=['CREATE TABLE IF NOT EXISTS negotiations(id TEXT PRIMARY KEY,model TEXT NOT NULL,link TEXT NOT NULL,seller TEXT NOT NULL,capacity TEXT NOT NULL,battery TEXT NOT NULL,notes TEXT NOT NULL,published INTEGER NOT NULL,resale INTEGER NOT NULL,costs INTEGER NOT NULL,agreed INTEGER,status TEXT NOT NULL,created TEXT NOT NULL,updated TEXT NOT NULL)', 'CREATE TABLE IF NOT EXISTS negotiation_events(id TEXT PRIMARY KEY,negotiation_id TEXT NOT NULL,kind TEXT NOT NULL,amount INTEGER,notes TEXT NOT NULL,created TEXT NOT NULL)']
 def init(url=''):
     with connect(url) as db:
         for sql in ['CREATE TABLE IF NOT EXISTS models(name TEXT PRIMARY KEY, price INTEGER, active INTEGER)','CREATE TABLE IF NOT EXISTS offers(id TEXT PRIMARY KEY, model TEXT, price INTEGER, date TEXT)','CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT)','CREATE TABLE IF NOT EXISTS alerts(id TEXT PRIMARY KEY, model TEXT, price INTEGER, date TEXT, kind TEXT)']:
             run(db,sql,cloud=bool(url))
         if not url and 'date' not in {r[1] for r in db.execute('PRAGMA table_info(offers)')}:
             db.execute('ALTER TABLE offers ADD COLUMN date TEXT')
+        if not url:
+            for sql in NEG_DDL: run(db,sql)
         columns=('buy_ideal','buy_max','resale_min','resale_max')
         existing={r[1] for r in db.execute('PRAGMA table_info(models)')} if not url else set()
         for col in columns:
@@ -40,18 +43,21 @@ def init(url=''):
 def query(sql,args=(),url=''):
     with connect(url) as db: return run(db,sql,args,bool(url))
 TABLES={'models':('name','price','active','buy_ideal','buy_max','resale_min','resale_max'),'offers':('id','model','price','date'),'settings':('key','value'),'alerts':('id','model','price','date','kind')}
+TABLES.update({'negotiations':('id','model','link','seller','capacity','battery','notes','published','resale','costs','agreed','status','created','updated'),'negotiation_events':('id','negotiation_id','kind','amount','notes','created')})
 def snapshot(url=''):
     with connect(url) as db:
         return {t:run(db,'SELECT '+','.join(cols)+' FROM '+t,cloud=bool(url)) for t,cols in TABLES.items()}
 def restore(data,url=''):
-    if set(data)!=set(TABLES): raise ValueError('Copia incompatible')
+    legacy=set(TABLES)-{'negotiations','negotiation_events'}
+    if set(data) not in (set(TABLES),legacy): raise ValueError('Copia incompatible')
     data=dict(data)
+    tables={t:c for t,c in TABLES.items() if t in data}
     if isinstance(data.get('models'),list):
         defaults={r[0].lower():r[2:] for r in COMMERCIAL}
         data['models']=[list(r)+list(defaults.get(str(r[0]).lower(),(None,)*4)) if isinstance(r,(list,tuple)) and len(r)==3 else r for r in data['models']]
-    for t,cols in TABLES.items():
+    for t,cols in tables.items():
         if not isinstance(data[t],list) or any(not isinstance(r,(list,tuple)) or len(r)!=len(cols) for r in data[t]): raise ValueError('Copia incompatible')
     with connect(url) as db:
-        for t,cols in TABLES.items():
+        for t,cols in tables.items():
             run(db,'DELETE FROM '+t,cloud=bool(url))
             for row in data[t]: run(db,'INSERT INTO '+t+'('+','.join(cols)+') VALUES('+','.join('?' for _ in cols)+')',tuple(row),bool(url))
