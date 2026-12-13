@@ -32,6 +32,7 @@ try:
 except Exception as e:
     st.error("No se pudo inicializar el almacenamiento.")
     st.write("Tipo de error:", type(e).__name__)
+    st.write("Módulo faltante:", getattr(e, "name", None))
     st.write("Código SQL:", getattr(e, "sqlstate", None))
     st.stop()
 
