@@ -28,10 +28,15 @@ def render(query,cash,active_models,navigate):
     a,b=st.columns(2); a.metric('Capital disponible estimado',cash(available)); b.metric('Ganancia del mes',cash(profit))
     a,b=st.columns(2); a.metric('Inventario activo',len(inv)); b.metric('Negociaciones abiertas',len(negotiations))
     st.caption('Caja estimada según Finanzas. Ganancia de ventas menos gastos generales registrados; no incluye impuestos ni pérdidas por devoluciones no registradas.')
-    st.subheader('Accesos rápidos')
-    a,b,c=st.columns(3)
-    for col,label,target in [(a,'Negociaciones','Negociaciones'),(b,'Inventario','Inventario'),(c,'Registrar venta','Ventas')]:
-        col.button(label,key='quick_'+target,on_click=navigate,args=(target,),use_container_width=True)
+    st.subheader('¿Qué quieres hacer?')
+    actions=[('Negociar una compra','Negociaciones'),('Registrar equipo comprado','Inventario'),('Rastrear un envío','Envíos'),('Revisar equipo recibido','Inspección'),('Preparar publicación','Publicaciones'),('Registrar venta','Ventas')]
+    for i in range(0,len(actions),2):
+        for col,(label,target) in zip(st.columns(2),actions[i:i+2]):
+            col.button(label,key='quick_'+target,on_click=navigate,args=(target,),use_container_width=True)
+    pending=query("SELECT COUNT(*) FROM shipments WHERE state='Entregado' AND received IS NULL")[0][0]
+    if pending: st.warning(f'{pending} envío(s) entregados pendientes de confirmar recepción.')
+    due=query("SELECT COUNT(*) FROM protection WHERE state='En revisión' AND deadline<=?",(datetime.datetime.now(ZoneInfo('America/Bogota')).date().isoformat(),))[0][0]
+    if due: st.warning(f'{due} plazo(s) de devolución vencen hoy o ya vencieron. Revisa Devoluciones.')
     st.subheader('Rendimiento mensual')
     if monthly:
         st.bar_chart(pd.DataFrame(sorted(monthly.items()),columns=['Mes','Ganancia COP']).set_index('Mes'))
