@@ -45,11 +45,12 @@ def texts(model,capacity,battery,asking,details,cash,functional=False,original=F
     fb='\n'.join(lines)
     return title,fb,title+'\n\n'+fb+'\n\nPrecio: '+cash(asking)
 
-def render(query,cash):
+def render(query,cash, equipment_id=None):
     st.caption('Publicación manual. Los precios de negociación son privados y no registran una venta.')
-    rows=query('SELECT id,model,capacity,color,purchase_price,shipping_cost,repair_cost,other_cost,resale_price,status FROM inventory ORDER BY created_at DESC')
+    rows=query('SELECT id,model,capacity,color,purchase_price,shipping_cost,repair_cost,other_cost,resale_price,status FROM inventory WHERE id=? ORDER BY created_at DESC',(equipment_id,)) if equipment_id is not None else query('SELECT id,model,capacity,color,purchase_price,shipping_cost,repair_cost,other_cost,resale_price,status FROM inventory ORDER BY created_at DESC')
+    if equipment_id is not None: rows=[r for r in rows if r[0]==equipment_id]
     if not rows: st.info('Registra un equipo en Inventario.'); return
-    oid,model,capacity,color,buy,shipping,repair,other,resale,status=st.selectbox('Equipo',rows,format_func=lambda r:f'{r[1]} · {r[2]} · TL-{r[0][:8]} · {r[9]}')
+    oid,model,capacity,color,buy,shipping,repair,other,resale,status=rows[0] if equipment_id is not None else st.selectbox('Equipo',rows,format_func=lambda r:f'{r[1]} · {r[2]} · TL-{r[0][:8]} · {r[9]}')
     cost=sum(int(v or 0) for v in (buy,shipping,repair,other))
     ins=query('SELECT payload FROM inspections WHERE inventory_id=? ORDER BY created DESC LIMIT 1',(oid,))
     payload=json.loads(ins[0][0]) if ins else {}
@@ -110,4 +111,5 @@ def render(query,cash):
         query('INSERT INTO publications VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(inventory_id,channel) DO UPDATE SET asking=excluded.asking,target=excluded.target,minimum=excluded.minimum,fees=excluded.fees,state=excluded.state,link=excluded.link,details=excluded.details,updated=excluded.updated',(oid,channel,asking,target,minimum,fees,state,link,stored,dt.datetime.now(dt.timezone.utc).isoformat()))
         st.success('Publicación guardada. No se ha enviado a ninguna plataforma.')
     st.caption('Los estados son manuales. Registra la venta real en Ventas y retira las publicaciones externas cuando corresponda.')
+    if equipment_id is not None: return
     st.dataframe(query('SELECT i.model,p.channel,p.asking,p.state,i.status FROM publications p JOIN inventory i ON i.id=p.inventory_id ORDER BY p.updated DESC'),column_config=None,use_container_width=True)

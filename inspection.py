@@ -8,12 +8,13 @@ def valid_imei(s):
     nums=[int(x)*(2 if i%2 else 1) for i,x in enumerate(s)]
     return sum(x//10+x%10 for x in nums)%10==0
 
-def render(query,cash):
+def render(query,cash, equipment_id=None):
     st.subheader('Tiagolibre Inspect · v3.1')
     st.caption('Registro manual de 3uTools y pruebas físicas. No realiza consultas externas.')
-    rows=query("SELECT id,model,capacity,status,purchase_date FROM inventory ORDER BY created_at DESC")
+    rows=query('SELECT id,model,capacity,status,purchase_date FROM inventory WHERE id=? ORDER BY created_at DESC',(equipment_id,)) if equipment_id is not None else query('SELECT id,model,capacity,status,purchase_date FROM inventory ORDER BY created_at DESC')
+    if equipment_id is not None: rows=[r for r in rows if r[0]==equipment_id]
     if not rows: st.info('Registra primero un equipo en Inventario.'); return
-    r=st.selectbox('Equipo',rows,format_func=lambda x:f'{x[1]} · {x[2]} · TL-{x[0][:8]} · {x[3]}')
+    r=rows[0] if equipment_id is not None else st.selectbox('Equipo',rows,format_func=lambda x:f'{x[1]} · {x[2]} · TL-{x[0][:8]} · {x[3]}')
     oid=r[0]
     pricing=query('SELECT purchase_price,shipping_cost,repair_cost,other_cost,resale_price FROM inventory WHERE id=?',(oid,))
     if not pricing or len(pricing[0]) != 5:

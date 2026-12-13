@@ -3,7 +3,13 @@ import streamlit as st
 from negotiations import valid_url
 STATES=['Comprado','En tránsito','Recibido','En revisión técnica','En reparación o mantenimiento','Disponible para venta','Reservado','Vendido','Devuelto','Cancelado']
 COLS='id,negotiation_id,model,capacity,color,battery,seller,link,source,purchase_date,purchase_price,shipping_cost,repair_cost,other_cost,resale_price,status,notes,created_at,updated_at'
-def render(query,models,commercial,cash):
+def render(query,models,commercial,cash,equipment_id=None, registration_only=False):
+    if equipment_id is None:
+        register(query,models,commercial,cash)
+    if registration_only: return
+    edit_equipment(query,cash,equipment_id)
+
+def register(query,models,commercial,cash):
     st.subheader('Mi inventario · Mercado Libre Colombia')
     candidates=query("SELECT n.id,n.model,n.capacity,n.battery,n.seller,n.link,n.agreed,n.resale,n.costs,n.notes FROM negotiations n WHERE n.status='Equipo comprado' AND n.agreed>0 AND NOT EXISTS (SELECT 1 FROM inventory i WHERE i.negotiation_id=n.id)")
     names=[m[0] for m in models]
@@ -36,15 +42,16 @@ def render(query,models,commercial,cash):
                         query('INSERT INTO inventory(id,negotiation_id,model,capacity,color,battery,seller,link,purchase_date,purchase_price,shipping_cost,repair_cost,other_cost,resale_price,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',(uuid.uuid4().hex,r[0] if r else None,name,capacity,color,battery,seller,link.strip(),date.isoformat(),price,shipping,repair,other,sale,notes))
                     except Exception: st.error('No se pudo registrar. Comprueba si ya fue importado y revisa la conexión.')
                     else: st.rerun()
-    rows=query('SELECT '+COLS+' FROM inventory ORDER BY created_at DESC')
+def edit_equipment(query,cash,equipment_id=None):
+    rows=query('SELECT '+COLS+' FROM inventory WHERE id=?',(equipment_id,)) if equipment_id is not None else query('SELECT '+COLS+' FROM inventory ORDER BY created_at DESC')
     active=[r for r in rows if r[15] not in STATES[-3:]]
     invested=sum(sum(r[10:14]) for r in active); expected=sum(r[14] for r in active)
     a,b,c,d=st.columns(4); a.metric('Equipos activos',len(active)); b.metric('Capital invertido',cash(invested)); c.metric('Reventa estimada',cash(expected)); d.metric('Ganancia potencial',cash(expected-invested))
-    filt=st.selectbox('Filtrar inventario',['Todos']+STATES)
+    filt='Todos' if equipment_id is not None else st.selectbox('Filtrar inventario',['Todos']+STATES)
     for r in rows:
         oid,nid,name,capacity,color,battery,seller,link,source,date,price,shipping,repair,other,sale,status,notes,created,updated=r
         if filt!='Todos' and filt!=status: continue
-        with st.expander(f'{name} · TL-{oid[:8]} · {status}'):
+        with st.expander(f'{name} · TL-{oid[:8]} · {status}',expanded=equipment_id is not None):
             st.write(capacity,color,battery,seller,str(date)); st.caption(source)
             if valid_url(link): st.link_button('Abrir publicación',link)
             total=price+shipping+repair+other; st.metric('Costo total',cash(total)); st.metric('Ganancia estimada',cash(sale-total)); st.caption(f'Rentabilidad estimada: {(sale-total)/total:.2%}')

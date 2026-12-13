@@ -2,7 +2,7 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v4.1.1',page_icon='📱',layout='wide',initial_sidebar_state='collapsed')
+st.set_page_config(page_title='Tiagolibre v4.2',page_icon='📱',layout='wide',initial_sidebar_state='collapsed')
 import ui
 ui.style()
 def secret(k):
@@ -48,8 +48,11 @@ if page in ui.GROUPS['Configuración']:
 st.title('¿Qué necesitas hacer hoy?' if page=='Inicio' else ui.LABELS[page])
 if page in ('Oportunidades','Los más baratos','Historial','Alertas','Monitor','Conexión'):
     st.warning('Búsqueda y monitor de Mercado Libre en simulación. OAuth es una prueba independiente.')
-models=query('SELECT name,price,active FROM models ORDER BY name'); active=[m for m in models if m[2]]
-commercial={r[0]:r[1:] for r in query('SELECT name,buy_ideal,buy_max,resale_min,resale_max FROM models')}
+models=[]; active=[]; commercial={}
+if page in ('Inicio','Mis modelos','Rentabilidad','Inventario','Negociaciones','Oportunidades','Los más baratos','Alertas','Monitor','Conexión','Historial'):
+    model_rows=query('SELECT name,price,active,buy_ideal,buy_max,resale_min,resale_max FROM models ORDER BY name')
+    models=[r[:3] for r in model_rows]; active=[m for m in models if m[2]]
+    commercial={r[0]:r[3:] for r in model_rows}
 def evaluate(name,price,limit):
     lo,hi,sl,sh=commercial.get(name,(None,)*4)
     if not all(isinstance(x,int) and x>0 for x in (lo,hi,sl,sh)) or lo>hi or sl>sh:
@@ -127,7 +130,8 @@ elif page=='Inspección':
     inspection.render(query,cash)
 elif page=='Inventario':
     import inventory
-    inventory.render(query,models,commercial,cash)
+    import equipment
+    equipment.render(query,url,cash,models,commercial,send_message)
 elif page=='Negociaciones':
     import negotiations
     negotiations.render(query,models,commercial,cash)

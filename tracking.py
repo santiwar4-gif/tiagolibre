@@ -39,16 +39,18 @@ def receive(url,sid,received,due):
         q("UPDATE shipments SET received=?,state='Entregado',updated=? WHERE id=?",(str(received),now().isoformat(),sid))
         q('INSERT INTO shipment_events VALUES(?,?,?,?,?,?,?)',(uuid.uuid4().hex,sid,'Entregado','',str(received),now().isoformat(),'Recepción física confirmada'))
 
-def render(query,url,cash,navigate,send):
+def render(query,url,cash,navigate,send, equipment_id=None):
     st.info('Seguimiento manual disponible. Consulta automática cada hora: pendiente de acceso autorizado a las transportadoras. No se simulan estados.')
     rows=query('SELECT s.id,s.inventory_id,s.carrier,s.guide,s.state,s.location,s.updated,s.received,i.model,i.capacity FROM shipments s JOIN inventory i ON i.id=s.inventory_id ORDER BY s.updated DESC')
+    if equipment_id is not None: rows=[r for r in rows if r[1]==equipment_id]
     a,b,c=st.columns(3); a.metric('En camino',sum(r[4] not in ('Entregado','Cancelado') for r in rows)); b.metric('Por llegar',sum(r[4] in ('Llegó a Riohacha','En reparto') for r in rows)); c.metric('Por confirmar',sum(r[4]=='Entregado' and not r[7] for r in rows))
     candidates=query("SELECT id,model,capacity FROM inventory WHERE status IN ('Comprado','En tránsito','Recibido') ORDER BY created_at DESC")
+    if equipment_id is not None: candidates=[r for r in candidates if r[0]==equipment_id]
     with st.expander('＋ Agregar una guía',expanded=not rows):
         if not candidates: st.caption('Primero registra el equipo en Inventario.'); st.button('Ir a inventario',on_click=navigate,args=('Inventario',))
         else:
             with st.form('new_ship'):
-                item=st.selectbox('Equipo',candidates,format_func=lambda r:f'{r[1]} {r[2]} · {r[0][:8]}'); carrier=st.selectbox('Transportadora',list(CARRIERS)); guide=st.text_input('Número de guía (con ceros iniciales)'); state=st.selectbox('Estado que muestra la transportadora',STATES); location=st.text_input('Ciudad (opcional)')
+                item=candidates[0] if equipment_id is not None else st.selectbox('Equipo',candidates,format_func=lambda r:f'{r[1]} {r[2]} · {r[0][:8]}'); carrier=st.selectbox('Transportadora',list(CARRIERS)); guide=st.text_input('Número de guía (con ceros iniciales)'); state=st.selectbox('Estado que muestra la transportadora',STATES); location=st.text_input('Ciudad (opcional)')
                 if st.form_submit_button('Guardar guía'):
                     try: save(url,item[0],carrier,''.join(guide.split()),state,location,'','')
                     except Exception: st.error('No se guardó. Revisa el número de guía y si ya existe.')

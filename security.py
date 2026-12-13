@@ -4,12 +4,13 @@ from inspection import valid_imei
 SOURCES={'IMEI Colombia':'https://www.imeicolombia.com.co/ConsultaPublicaIMEI/','CRC - Estado del equipo':'https://tramitescrcom.gov.co/consultaestadoequipo/'}
 RESULTS=['Sin confirmar','Sin reporte negativo','Reportado por hurto o pérdida','Bloqueado / irregular','Consulta no concluyente']
 DDL="CREATE TABLE IF NOT EXISTS imei_checks(id TEXT PRIMARY KEY, inventory_id TEXT NOT NULL REFERENCES inventory(id), imei TEXT NOT NULL, source TEXT NOT NULL, result TEXT NOT NULL, checked TEXT NOT NULL, notes TEXT NOT NULL, evidence_name TEXT NOT NULL, evidence_data TEXT NOT NULL)"
-def render(query):
+def render(query, equipment_id=None):
     st.subheader('Tiagolibre Security · v3.3')
     st.caption('Consulta manual asistida. No hay conexión automática con las bases nacionales.')
-    rows=query('SELECT id,model,capacity,status FROM inventory ORDER BY created_at DESC')
+    rows=query('SELECT id,model,capacity,status FROM inventory WHERE id=? ORDER BY created_at DESC',(equipment_id,)) if equipment_id is not None else query('SELECT id,model,capacity,status FROM inventory ORDER BY created_at DESC')
+    if equipment_id is not None: rows=[r for r in rows if r[0]==equipment_id]
     if not rows: st.info('Registra un equipo primero.'); return
-    r=st.selectbox('Equipo',rows,format_func=lambda x:f'{x[1]} · {x[2]} · TL-{x[0][:8]} · {x[3]}')
+    r=rows[0] if equipment_id is not None else st.selectbox('Equipo',rows,format_func=lambda x:f'{x[1]} · {x[2]} · TL-{x[0][:8]} · {x[3]}')
     oid=r[0]
     ins=query('SELECT payload FROM inspections WHERE inventory_id=? ORDER BY created DESC LIMIT 1',(oid,))
     if not ins: st.warning('Guarda primero los IMEI en Inspección.'); return

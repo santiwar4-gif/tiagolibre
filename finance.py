@@ -13,11 +13,12 @@ def register_sale(url, oid, day, channel, payment, price, fees, notes):
         q('INSERT INTO sales(id,inventory_id,sold_date,channel,payment,price,fees,cost,notes) VALUES(?,?,?,?,?,?,?,?,?)',(uuid.uuid4().hex,oid,str(day),channel,payment,price,fees,sum(rows[0][:4]),notes))
         q("UPDATE inventory SET status='Vendido',updated_at=CURRENT_TIMESTAMP WHERE id=?",(oid,))
 
-def sales(query,url,cash):
+def sales(query,url,cash,equipment_id=None):
     st.subheader('Ventas de iPhone')
     rows=query("SELECT id,model,purchase_price+shipping_cost+repair_cost+other_cost FROM inventory WHERE status NOT IN ('Devuelto','Cancelado') AND NOT EXISTS (SELECT 1 FROM sales WHERE inventory_id=inventory.id)")
+    if equipment_id is not None: rows=[r for r in rows if r[0]==equipment_id]
     if rows:
-        r=st.selectbox('Equipo',rows,format_func=lambda r:f'{r[1]} · {r[0][:8]} · {cash(r[2])}')
+        r=rows[0] if equipment_id is not None else st.selectbox('Equipo',rows,format_func=lambda r:f'{r[1]} · {r[0][:8]} · {cash(r[2])}')
         with st.form('sale'+r[0]):
             day=st.date_input('Fecha de venta'); channel=st.selectbox('Canal',['Facebook Marketplace','WhatsApp','Otro']); payment=st.selectbox('Pago',['Efectivo','Transferencia','Nequi','Daviplata','Mixto','Otro']); price=st.number_input('Precio cobrado',min_value=1,value=r[2],step=10000); fees=st.number_input('Gastos de venta',min_value=0,step=1000); notes=st.text_area('Observaciones'); confirm=st.checkbox('Confirmo que recibí el pago')
             if st.form_submit_button('Registrar venta'):
@@ -29,6 +30,8 @@ def sales(query,url,cash):
     else: st.info('No hay equipos pendientes de registrar como venta.')
     import pandas as pd
     data=query('SELECT s.sold_date,i.model,s.channel,s.payment,s.price,s.cost,s.fees,s.price-s.cost-s.fees FROM sales s JOIN inventory i ON i.id=s.inventory_id ORDER BY s.sold_date DESC')
+    if equipment_id is not None:
+        data=query('SELECT s.sold_date,i.model,s.channel,s.payment,s.price,s.cost,s.fees,s.price-s.cost-s.fees FROM sales s JOIN inventory i ON i.id=s.inventory_id WHERE s.inventory_id=?',(equipment_id,))
     df=pd.DataFrame(data,columns=['Fecha','Modelo','Canal','Pago','Venta','Costo','Gastos venta','Ganancia']); st.dataframe(df); st.download_button('Exportar ventas',df.to_csv(index=False),'ventas.csv')
 
 def finances(query,cash):

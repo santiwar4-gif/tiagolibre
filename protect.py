@@ -41,15 +41,16 @@ def refund(url,oid,amount,day,close,notes):
             q("UPDATE protection SET state='Cerrada' WHERE inventory_id=?",(oid,))
             q("UPDATE inventory SET status='Devuelto',updated_at=CURRENT_TIMESTAMP WHERE id=?",(oid,))
 
-def render(query,url,cash):
+def render(query,url,cash, equipment_id=None):
     import streamlit as st
     st.subheader('Tiagolibre Protect · v3.2')
     st.caption('Plazo estimado de 5 días hábiles desde el día siguiente a la recepción. Confirma la fecha real en Mercado Libre.')
-    rows=query("SELECT id,model,capacity,purchase_date,status,purchase_price+shipping_cost+repair_cost+other_cost FROM inventory WHERE status NOT IN ('Vendido','Cancelado') ORDER BY created_at DESC")
+    rows=query("SELECT id,model,capacity,purchase_date,status,purchase_price+shipping_cost+repair_cost+other_cost FROM inventory WHERE status NOT IN ('Vendido','Cancelado') AND id=? ORDER BY created_at DESC",(equipment_id,)) if equipment_id is not None else query("SELECT id,model,capacity,purchase_date,status,purchase_price+shipping_cost+repair_cost+other_cost FROM inventory WHERE status NOT IN ('Vendido','Cancelado') ORDER BY created_at DESC")
+    if equipment_id is not None: rows=[r for r in rows if r[0]==equipment_id]
     if not rows: st.info('No hay equipos para seguimiento.'); return
     for r in query('SELECT p.inventory_id,i.model,p.deadline,p.state FROM protection p JOIN inventory i ON i.id=p.inventory_id ORDER BY p.deadline'):
-        st.write(f'{r[1]} · {r[2]} · {r[3]}')
-    r=st.selectbox('Equipo',rows,format_func=lambda r:f'{r[1]} {r[2]} · {r[0][:8]} · {r[4]}'); oid=r[0]
+        if equipment_id is None or r[0]==equipment_id: st.write(f'{r[1]} · {r[2]} · {r[3]}')
+    r=rows[0] if equipment_id is not None else st.selectbox('Equipo',rows,format_func=lambda r:f'{r[1]} {r[2]} · {r[0][:8]} · {r[4]}'); oid=r[0]
     old=query('SELECT received,deadline,state,requested,claim,tracking,notes FROM protection WHERE inventory_id=?',(oid,))
     old=old[0] if old else None
     import json
