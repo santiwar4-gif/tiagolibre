@@ -46,7 +46,6 @@ def texts(model,capacity,battery,asking,details,cash,functional=False,original=F
     return title,fb,title+'\n\n'+fb+'\n\nPrecio: '+cash(asking)
 
 def render(query,cash):
-    st.subheader('Tiagolibre Smart Sales · v3.6')
     st.caption('Publicación manual. Los precios de negociación son privados y no registran una venta.')
     rows=query('SELECT id,model,capacity,color,purchase_price,shipping_cost,repair_cost,other_cost,resale_price,status FROM inventory ORDER BY created_at DESC')
     if not rows: st.info('Registra un equipo en Inventario.'); return
