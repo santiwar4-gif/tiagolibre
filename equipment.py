@@ -44,13 +44,14 @@ def render(query,url,cash,models,commercial,send,secret):
         where=' WHERE '+' AND '.join(conditions) if conditions else ''
         count=query('SELECT COUNT(*) FROM inventory'+where,tuple(args))[0][0]
         page=st.number_input('Página',min_value=1,max_value=max(1,(count+9)//10),value=1,key='equipment_page_'+state+search)
-        rows=query('SELECT id,model,capacity,status,purchase_price+shipping_cost+repair_cost+other_cost FROM inventory'+where+' ORDER BY created_at DESC,id LIMIT 10 OFFSET ?',tuple(args)+((page-1)*10,))
+        rows=query('SELECT id,model,capacity,status,purchase_price+shipping_cost+repair_cost+other_cost,resale_price FROM inventory'+where+' ORDER BY created_at DESC,id LIMIT 10 OFFSET ?',tuple(args)+((page-1)*10,))
         st.caption(f'{count} equipos encontrados')
-        for ident,model,cap,status,cost in rows:
+        for ident,model,cap,status,cost,resale in rows:
             with st.container(border=True):
-                st.markdown('**'+escape(model)+' · '+escape(cap)+'**'); st.caption(status+' · '+cash(cost)+' · TL-'+ident[:8])
-                if st.button('Abrir ficha',key='open_'+ident,use_container_width=True):
-                    st.session_state.tl_equipment_id=ident; st.session_state.tl_equipment_tab='Resumen'; st.rerun()
+                st.markdown('**'+escape(model)+' · '+escape(cap)+'**'); st.caption(status+' · Inversión '+cash(cost)+' · Reventa '+cash(resale)+' · TL-'+ident[:8])
+                action={'Recibido':'Revisar equipo','En revisión técnica':'Revisar equipo','En tránsito':'Rastrear envío','Disponible para venta':'Preparar venta'}.get(status,'Abrir ficha')
+                if st.button(action,key='open_'+ident,use_container_width=True):
+                    st.session_state.tl_equipment_id=ident; st.session_state.tl_equipment_tab={'Recibido':'Inspección','En revisión técnica':'Inspección','En tránsito':'Envío','Disponible para venta':'Publicación'}.get(status,'Resumen'); st.rerun()
         return
     if st.button('← Volver a mis equipos'):
         st.session_state.pop('tl_equipment_id',None); st.rerun()
@@ -68,6 +69,11 @@ def render(query,url,cash,models,commercial,send,secret):
         history=query('SELECT imei,source,result FROM imei_checks WHERE inventory_id=? ORDER BY checked DESC',(oid,))
         issues=publications.risks(r[4],payload,history,r[11] or '')
         step=next_step(r,issues)
+        if r[4] in ('Recibido','En revisión técnica','En reparación o mantenimiento') and st.button('Habilitar para venta',key='ready'+oid):
+            from readiness import enable
+            missing=enable(query,oid,payload)
+            if missing: st.warning('; '.join(missing))
+            else: st.rerun()
         st.write('**Progreso del equipo**')
         for label,done in [('Compra registrada',True),('Inspección registrada',bool(payload)),('Seguridad favorable',bool(payload) and not any('IMEI' in x for x in issues)),('Publicación activa',bool(r[12])),('Venta registrada',r[13] is not None)]: st.write(('✓ ' if done else '○ ')+label)
         if r[9]: st.caption('Envío: '+r[9])

@@ -25,12 +25,12 @@ def render(query,cash,active_models,navigate):
     available,profit,inv,monthly=metrics(query)
     negotiations=query("SELECT model,status FROM negotiations WHERE status NOT IN ('Equipo comprado','Equipo vendido','Rechazada','Cancelada')")
     from html import escape
-    cards=[('Capital estimado',cash(available),'#F87171' if available<0 else '#38BDF8'),('Ganancia del mes',cash(profit),'#10B981' if profit>=0 else '#F87171'),('Equipos activos',str(len(inv)),'#F1F5F9'),('Negociaciones',str(len(negotiations)),'#F1F5F9')]
+    cards=[('Capital estimado',cash(available),'#F87171' if available<0 else '#38BDF8'),('Ganancia del mes',cash(profit),'#10B981' if profit>=0 else '#F87171'),('Equipos activos',str(len(inv)),'#F1F5F9'),('Listos para vender',str(sum(r[2]=='Disponible para venta' for r in inv)),'#F1F5F9')]
     st.markdown('<div class="tl-metrics">'+''.join(f'<div class="tl-metric"><small>{escape(label)}</small><strong style="color:{color}">{escape(value)}</strong></div>' for label,value,color in cards)+'</div>',unsafe_allow_html=True)
     with st.expander('Cómo se calculan estos valores'):
         st.caption('Caja estimada según Finanzas. Ganancia de ventas menos gastos generales registrados; no incluye impuestos ni pérdidas por devoluciones no registradas.')
     st.subheader('¿Qué quieres hacer?')
-    actions=[('Negociar una compra','Negociaciones'),('Registrar equipo comprado','Inventario'),('Rastrear un envío','Envíos'),('Revisar equipo recibido','Inspección'),('Preparar publicación','Publicaciones'),('Registrar venta','Ventas')]
+    actions=[('Negociar una compra','Negociaciones'),('Registrar equipo comprado','Inventario'),('Rastrear un envío','Envíos'),('Revisar equipo recibido','Inspección'),('Preparar publicación','Publicaciones'),('Registrar venta','Ventas'),('Compradores','Compradores'),('Agenda de entregas','Agenda')]
     for i in range(0,len(actions),2):
         for col,(label,target) in zip(st.columns(2),actions[i:i+2]):
             col.button(label,key='quick_'+target,on_click=navigate,args=(target,),use_container_width=True)
@@ -38,6 +38,9 @@ def render(query,cash,active_models,navigate):
     if pending: st.warning(f'{pending} envío(s) entregados pendientes de confirmar recepción.')
     due=query("SELECT COUNT(*) FROM protection WHERE state='En revisión' AND deadline<=?",(datetime.datetime.now(ZoneInfo('America/Bogota')).date().isoformat(),))[0][0]
     if due: st.warning(f'{due} plazo(s) de devolución vencen hoy o ya vencieron. Revisa Devoluciones.')
+    alerts=query('SELECT COUNT(*) FROM seller_alerts WHERE sent=0')[0][0]
+    if alerts: st.warning(f'{alerts} alerta(s) pendientes de Telegram.')
+    st.button('Abrir centro de alertas',on_click=navigate,args=('Notificaciones',),use_container_width=True)
     st.subheader('Rendimiento mensual')
     if monthly:
         st.bar_chart(pd.DataFrame(sorted(monthly.items()),columns=['Mes','Ganancia COP']).set_index('Mes'))

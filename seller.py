@@ -4,6 +4,7 @@ import streamlit as st
 from inspection import CHECKS
 from publications import risks
 import storage
+from offer_parser import parse_offer
 ZONE=ZoneInfo('America/Bogota')
 DEFAULT={'address':'Riohacha, calle 14H #23-93','meeting':'Éxito de Riohacha','payment':'Efectivo y Nequi','warranty':'Cualquier inconveniente me escribes y revisamos qué sucede.','profit':100000,'retention':30}
 def now(): return dt.datetime.now(ZONE).isoformat(timespec='seconds')
@@ -77,12 +78,13 @@ def render(q,url,cash,send,oid=None):
     events=q('SELECT id,message,reply,offer,kind,created FROM buyer_events WHERE thread_id=? ORDER BY created DESC,id DESC',(tid,))
     st.write(f'Primera contraoferta: {cash(first)} · Ganancia: {cash(first-cost-fees)}'); st.caption('Límite privado: '+(cash(floor) if floor else 'Sin autorización adicional'))
     with st.form('incoming'+tid,clear_on_submit=True):
-        msg=st.text_area('Mensaje recibido'); offer=st.number_input('Oferta recibida (0 si no aplica)',min_value=0,step=5000)
+        msg=st.text_area('Mensaje recibido'); offer=st.number_input('Oferta manual (0 para detectar del mensaje)',min_value=0,step=5000)
         if st.form_submit_button('Preparar respuesta') and msg.strip():
+            offer=offer or parse_offer(msg) or 0
             kind,reply=suggest(msg,offer,first,floor,any(e[4]=='price' for e in events),p,', '.join(info),available)
             eid=uid(); q('INSERT INTO buyer_events VALUES(?,?,?,?,?,?,?)',(eid,tid,msg,reply,offer or None,kind,now()))
             if kind in ('approval','meeting'):
-                alert(q,send,eid,f'Tiagolibre | {kind}\n{model} {cap} · {buyer}\n{msg}\nOferta: {cash(offer)} · Ganancia: {cash(offer-cost-fees) if offer else "Sin oferta"}\nhttps://tiagolibre-xsmddhzhpuqgyyb2da2esr.streamlit.app/')
+                alert(q,send,eid,f'TiagoHub | {kind}\n{model} {cap} · {buyer}\n{msg}\nOferta: {cash(offer)} · Ganancia: {cash(offer-cost-fees) if offer else "Sin oferta"}\nhttps://tiagolibre-xsmddhzhpuqgyyb2da2esr.streamlit.app/')
             st.rerun()
     if events:
         e=events[0]; st.write('**Respuesta sugerida**'); st.code(e[2],language=None)

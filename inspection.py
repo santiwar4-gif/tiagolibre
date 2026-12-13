@@ -9,7 +9,7 @@ def valid_imei(s):
     return sum(x//10+x%10 for x in nums)%10==0
 
 def render(query,cash, equipment_id=None):
-    st.subheader('Tiagolibre Inspect · v3.1')
+    st.subheader('Revisión del equipo')
     st.caption('Registro manual de 3uTools y pruebas físicas. No realiza consultas externas.')
     rows=query('SELECT id,model,capacity,status,purchase_date FROM inventory WHERE id=? ORDER BY created_at DESC',(equipment_id,)) if equipment_id is not None else query('SELECT id,model,capacity,status,purchase_date FROM inventory ORDER BY created_at DESC')
     if equipment_id is not None: rows=[r for r in rows if r[0]==equipment_id]
@@ -32,6 +32,7 @@ def render(query,cash, equipment_id=None):
     if r[3] in ('Comprado','En tránsito','Vendido','Devuelto','Cancelado'):
         st.info('Para registrar una revisión nueva, el equipo debe estar recibido o en revisión/gestión activa. Actualiza su estado en Inventario.'); return
     old=json.loads(history[0][2]) if history else {}
+    mode=st.radio('Modo de revisión',['Rápida','Detallada'],horizontal=True,key='mode'+oid)
     with st.form('inspect'+oid):
         received=st.date_input('Fecha real de recepción',value=datetime.date.fromisoformat(old['received']) if old.get('received') else datetime.date.today())
         imei1=st.text_input('IMEI 1',value=old.get('imei1',''),type='password',max_chars=15).strip()
@@ -45,13 +46,21 @@ def render(query,cash, equipment_id=None):
         checks={}
         for group,items in CHECKS.items():
             st.markdown('**'+group+'**')
-            for name in items: checks[name]=st.selectbox(name,OPTIONS,index=OPTIONS.index(old.get('checks',{}).get(name,'Pendiente')),key=oid+name)
+            if mode=='Rápida' and group!='Seguridad':
+                confirmed=st.checkbox('Confirmo que revisé '+group.lower(),key=oid+group+'all')
+                exceptions=st.multiselect('Fallas encontradas',items,default=[k for k in items if old.get('checks',{}).get(k)=='Falla'],key=oid+group+'fail')
+                pending=st.multiselect('Sin revisar o no aplica (quedarán pendientes)',[k for k in items],key=oid+group+'pending')
+                for name in items: checks[name]='Falla' if name in exceptions else 'Pendiente' if name in pending else 'Correcto' if confirmed else old.get('checks',{}).get(name,'Pendiente')
+            else:
+                for name in items: checks[name]=st.selectbox(name,OPTIONS,index=OPTIONS.index(old.get('checks',{}).get(name,'Pendiente')),key=oid+name)
         repair=st.number_input('Reparación adicional estimada (no contabilizada)',min_value=0,value=old.get('repair',0))
         resale=st.number_input('Reventa revisada estimada',min_value=0,value=int(old.get('resale',resale_price) or 0))
         notes=st.text_area('Observaciones',value=old.get('notes',''))
         decisions=['Pendiente','Evaluar venta','Evaluar reparación','Evaluar devolución']
         decision=st.selectbox('Decisión propuesta',decisions,index=decisions.index(old.get('decision','Pendiente')))
-        submit=st.form_submit_button('Guardar inspección')
+        ready=st.checkbox('Habilitar para venta si cumple los requisitos')
+        submit=st.form_submit_button('Guardar revisión')
+    if ready: decision='Evaluar venta'
     profit=resale-invested-repair
     st.metric('Ganancia proyectada',cash(profit)); st.caption('Estimación; no modifica finanzas ni inventario.')
     if profit<100000: st.warning('Ganancia inferior a $100.000.')
@@ -68,4 +77,11 @@ def render(query,cash, equipment_id=None):
     if decision=='Evaluar venta' and (any(v!='Correcto' for k,v in checks.items() if k in ('IMEI 1 sin reporte','iCloud / bloqueo de activación','Pantalla original','MDM','Bloqueo de operador')) or (imei2 and checks['IMEI 2 sin reporte']!='Correcto')): st.error('Completa las verificaciones críticas antes de proponer venta.'); return
     payload=dict(received=received.isoformat(),imei1=imei1,imei2=imei2,serial=serial,battery=battery,cycles=cycles,ios=version,report=report,checks=checks,repair=repair,resale=resale,notes=notes,decision=decision)
     query('INSERT INTO inspections(id,inventory_id,created,payload,evidence_name,evidence_data) VALUES(?,?,?,?,?,?)',(uuid.uuid4().hex,oid,datetime.datetime.now(datetime.timezone.utc).isoformat(),json.dumps(payload,ensure_ascii=False),evidence.name if evidence else '',base64.b64encode(evidence.getvalue()).decode() if evidence else ''))
-    st.success('Inspección guardada.'); st.rerun()
+    if ready:
+        from readiness import enable
+        issues=enable(query,oid,payload)
+        if issues:
+            st.warning('Revisión guardada. Falta: '+'; '.join(issues)); return
+        st.success('Equipo habilitado para venta.')
+    else: st.success('Inspección guardada.')
+    st.rerun()

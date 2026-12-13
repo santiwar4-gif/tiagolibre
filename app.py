@@ -2,7 +2,8 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v4.4',page_icon='📱',layout='wide',initial_sidebar_state='collapsed')
+import branding
+st.set_page_config(page_title=branding.NAME+' v'+branding.VERSION,page_icon=branding.LOGO,layout='wide',initial_sidebar_state='collapsed')
 import ui
 ui.style()
 def secret(k):
@@ -16,8 +17,11 @@ if not password or len(password)<16:
     st.error('Configura APP_PASSWORD en Secrets (mínimo 16 caracteres).')
     st.stop()
 if not st.session_state.get('authenticated'):
+    st.image(branding.LOGO,width=100)
+    st.title(branding.NAME)
+    st.caption(branding.TAGLINE)
     with st.form('login'):
-        entered=st.text_input('Contraseña de Tiagolibre',type='password')
+        entered=st.text_input('Contraseña de TiagoHub',type='password')
         if st.form_submit_button('Ingresar'):
             if hmac.compare_digest(entered.encode(),password.encode()):
                 st.session_state.authenticated=True
@@ -112,6 +116,9 @@ elif page=='Rentabilidad':
         costs=st.number_input('Gastos adicionales',min_value=0,value=0,step=5000)
         a,b,c=st.columns(3); a.metric('Inversión',cash(purchase+costs)); b.metric('Ganancia estimada',cash(sale-purchase-costs)); c.metric('Rentabilidad',f'{(sale-purchase-costs)/(purchase+costs):.2%}')
         st.caption('Estimación condicionada a la negociación y venta. No verifica estado del equipo.')
+elif page=='Notificaciones':
+    import seller
+    seller.agenda(query,send_message)
 elif page=='Compradores':
     import seller
     seller.render(query,url,cash,send_message)
