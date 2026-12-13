@@ -24,10 +24,11 @@ def metrics(query):
 def render(query,cash,active_models,navigate):
     available,profit,inv,monthly=metrics(query)
     negotiations=query("SELECT model,status FROM negotiations WHERE status NOT IN ('Equipo comprado','Equipo vendido','Rechazada','Cancelada')")
-    st.caption('RESUMEN COMERCIAL · COP')
-    a,b=st.columns(2); a.metric('Capital disponible estimado',cash(available)); b.metric('Ganancia del mes',cash(profit))
-    a,b=st.columns(2); a.metric('Inventario activo',len(inv)); b.metric('Negociaciones abiertas',len(negotiations))
-    st.caption('Caja estimada según Finanzas. Ganancia de ventas menos gastos generales registrados; no incluye impuestos ni pérdidas por devoluciones no registradas.')
+    from html import escape
+    cards=[('Capital estimado',cash(available),'#F87171' if available<0 else '#38BDF8'),('Ganancia del mes',cash(profit),'#10B981' if profit>=0 else '#F87171'),('Equipos activos',str(len(inv)),'#F1F5F9'),('Negociaciones',str(len(negotiations)),'#F1F5F9')]
+    st.markdown('<div class="tl-metrics">'+''.join(f'<div class="tl-metric"><small>{escape(label)}</small><strong style="color:{color}">{escape(value)}</strong></div>' for label,value,color in cards)+'</div>',unsafe_allow_html=True)
+    with st.expander('Cómo se calculan estos valores'):
+        st.caption('Caja estimada según Finanzas. Ganancia de ventas menos gastos generales registrados; no incluye impuestos ni pérdidas por devoluciones no registradas.')
     st.subheader('¿Qué quieres hacer?')
     actions=[('Negociar una compra','Negociaciones'),('Registrar equipo comprado','Inventario'),('Rastrear un envío','Envíos'),('Revisar equipo recibido','Inspección'),('Preparar publicación','Publicaciones'),('Registrar venta','Ventas')]
     for i in range(0,len(actions),2):

@@ -2,7 +2,7 @@ import streamlit as st
 import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
-st.set_page_config(page_title='Tiagolibre v4.0',page_icon='📱',layout='wide')
+st.set_page_config(page_title='Tiagolibre v4.1',page_icon='📱',layout='wide',initial_sidebar_state='collapsed')
 import ui
 ui.style()
 def secret(k):
@@ -24,8 +24,6 @@ if not st.session_state.get('authenticated'):
                 st.rerun()
             else: st.error('Contraseña incorrecta.')
     st.stop()
-if st.sidebar.button('Cerrar sesión'):
-    st.session_state.clear(); st.rerun()
 import storage, json
 url=str(secret('DATABASE_URL')).strip()
 try:
@@ -44,6 +42,9 @@ def send_message(message):
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
 page=ui.navigation()
+if page in ui.GROUPS['Configuración']:
+    if st.button('Cerrar sesión',key='logout'):
+        st.session_state.clear(); st.rerun()
 st.title('¿Qué necesitas hacer hoy?' if page=='Inicio' else ui.LABELS[page])
 if page in ('Oportunidades','Los más baratos','Historial','Alertas','Monitor','Conexión'):
     st.warning('Búsqueda y monitor de Mercado Libre en simulación. OAuth es una prueba independiente.')
@@ -147,7 +148,7 @@ elif page=='Telegram':
     else: st.warning('Configura TELEGRAM_TOKEN y TELEGRAM_CHAT_ID en Streamlit Secrets.')
     if st.button('Enviar alerta de prueba',disabled=not(token and chat)):
         try:
-            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v4.0 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
+            r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':'Tiagolibre v4.1 | PRUEBA SIMULADA: iPhone 13 por $790.000 COP. No es una publicación real.'},timeout=15)
             if r.ok and r.json().get('ok'): st.success('Mensaje enviado.')
             else: st.error(f'Telegram rechazó la solicitud (HTTP {r.status_code}). Revisa tus credenciales.')
         except requests.RequestException: st.error('No se pudo conectar con Telegram.')
