@@ -42,6 +42,7 @@ GROUPS['Mi negocio'] += ['Rotación','Reinversión','Auditoría']
 LABELS.update({'Rotación':'Rotación de inventario','Reinversión':'Simulador de reinversión','Auditoría':'Historial de cambios'})
 NAV=[('Inicio','🏠','Inicio',['Inicio','Mi día','Buscar','Notificaciones']),('Compras','🛒','Comprar',GROUPS['Comprar']),('Mis equipos','📱','Mis equipos',GROUPS['Mis equipos']),('Ventas','🏷️','Vender',[p for p in GROUPS['Vender'] if p!='Notificaciones']),('Mi dinero','💰','Mi negocio',['Finanzas','Control financiero','Reinversión','Estadísticas']),('Inteligencia','📊','Mi negocio',['Inteligencia de precios','Rotación','Procesos','Auditoría']),('Configuración','⚙️','Configuración',GROUPS['Configuración'])]
 BASIC={'Inicio','Mi día','Buscar','Notificaciones','Oportunidades','Negociaciones','Rentabilidad','Inventario','Envíos','Inspección','Devoluciones','Publicaciones','Compradores','Agenda','Ventas','Finanzas','Control financiero','Mis modelos','Optimización'}
+LABELS['Crear nuevo']='Crear nuevo'
 def navigation():
     page=st.session_state.get('tl_page','Inicio')
     if page not in LABELS: page='Inicio'
@@ -51,6 +52,7 @@ def navigation():
     st.sidebar.markdown(f'<div class="ws-brand"><img src="data:image/png;base64,{logo}"><div><b>TiagoHub</b><small>Smart Workspace · {branding.VERSION}</small></div></div>',unsafe_allow_html=True)
     advanced=st.sidebar.toggle('Opciones avanzadas',key='th_advanced')
     with st.sidebar.container(key='ws_nav'):
+        st.button('Crear nuevo',icon=':material/add_circle:',key='prod_create',on_click=navigate,args=('Crear nuevo',),use_container_width=True)
         st.button('Buscar en TiagoHub',icon=':material/search:',key='th_search',on_click=navigate,args=('Buscar',),use_container_width=True)
         for p,ic in [('Inicio','home'),('Mi día','today'),('Notificaciones','notifications')]:
             st.button(LABELS[p],icon=':material/'+ic+':',key='ws_direct_'+p,type='primary' if p==page else 'secondary',on_click=navigate,args=(p,),use_container_width=True)

@@ -67,8 +67,8 @@ def render(query,url,cash,models,commercial,send,secret):
                         except Exception: st.caption('Fotografía no disponible')
                     st.markdown('**'+escape(model)+' · '+escape(cap)+'**'); st.caption(status+' · TL-'+ident[:8])
                     st.markdown('Inversión: **'+cash(cost)+'** · Reventa: **'+cash(resale)+'** · Margen estimado: **'+cash(resale-cost)+'**')
-                    action={'Recibido':'Revisar equipo','En revisión técnica':'Revisar equipo','En tránsito':'Rastrear envío','Disponible para venta':'Preparar venta'}.get(status,'Abrir ficha')
-                    tab={'Recibido':'Inspección','En revisión técnica':'Inspección','En tránsito':'Envío','Disponible para venta':'Publicación'}.get(status,'Resumen')
+                    action={'Comprado':'Registrar envío','Reservado':'Gestionar compradores','Vendido':'Consultar venta','Recibido':'Revisar equipo','En revisión técnica':'Revisar equipo','En tránsito':'Rastrear envío','Disponible para venta':'Preparar venta'}.get(status,'Abrir ficha')
+                    tab={'Comprado':'Envío','Reservado':'Compradores','Vendido':'Venta','Recibido':'Inspección','En revisión técnica':'Inspección','En tránsito':'Envío','Disponible para venta':'Publicación'}.get(status,'Resumen')
                     st.button(action,key='open_'+ident,on_click=workspace.open_equipment,args=(ident,tab),use_container_width=True)
         return
     if st.button('← Volver a mis equipos'):

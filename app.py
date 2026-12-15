@@ -68,7 +68,10 @@ def evaluate(name,price,limit):
         return 'Precios comerciales pendientes'
     status='Fuera del límite' if price>limit else 'Excelente oportunidad' if price<=lo else 'Buena oportunidad' if price<=hi else 'Negociable'
     return f'{status} | Oferta inicial: {cash(min(price,lo))} | Máximo a pagar: {cash(hi)} | Reducción mínima: {cash(max(0,price-hi))} ({max(0,price-hi)/max(price,1):.1%}) | Ganancia bruta potencial: {cash(sl-min(price,hi))} a {cash(sh-min(price,lo))}'
-if page=='Inicio':
+if page=='Crear nuevo':
+    import productivity
+    productivity.create(query,cash,ui.navigate)
+elif page=='Inicio':
     import dashboard
     dashboard.render(query,cash,active,ui.navigate)
     with st.expander('Estado de Mercado Libre'):
@@ -277,6 +280,8 @@ elif page=='Edición rápida':
 elif page=='Optimización':
     import optimization
     optimization.performance()
+    import productivity
+    productivity.benchmark(query)
     optimization.media_panel(query)
     import experience
     experience.thumbnails(query,secret)

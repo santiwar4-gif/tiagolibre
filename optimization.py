@@ -10,9 +10,15 @@ LIMIT=40_000_000
 def backup(url,secret):
     data=storage.snapshot(url)
     # Settings are deliberately excluded: arbitrary keys could contain credentials.
-    data.pop('settings',None)
+    settings=data.pop('settings',[])
+    data['workspace_preferences']=[r for r in settings if r[0]=='th_workspace_favorites']
+    data['th_audit']=storage.query('SELECT id,happened,table_name,operation,record_key,changes FROM th_audit ORDER BY id',(),url)
+    data['th_drafts']=storage.query('SELECT inventory_id,notes,price,base_version FROM th_drafts',(),url)
+    if url:
+        data['monitor_runs']=storage.query('SELECT id,started_at,finished_at,mode,status,models_checked,offers_found,new_offers,duplicates,alerts_sent,error_message FROM monitor_runs ORDER BY id',(),url)
     files={'records.json':json.dumps(data,default=str,ensure_ascii=False).encode()}
     total=len(files['records.json'])
+    if total>LIMIT: raise ValueError('Registros superan 40 MB.')
     for row in data['commercial_media']:
         ident,oid,path,mime,size,*_=row
         if total+size>LIMIT: raise ValueError('Respaldo supera 40 MB; descarga archivos por equipo.')
@@ -33,7 +39,7 @@ def backup(url,secret):
 
 def backup_panel(url,secret):
     st.subheader('Respaldo multimedia verificable')
-    st.caption('ZIP de registros y archivos comerciales, con hashes SHA-256. Excluye ajustes y secretos; no es una copia restaurable automáticamente. Contiene datos privados: guárdalo localmente.')
+    st.caption('ZIP de registros y archivos comerciales, con hashes SHA-256. Incluye auditoría, borradores y favoritos; excluye otros ajustes y secretos; no es una copia restaurable automáticamente. Contiene datos privados: guárdalo localmente.')
     if st.button('Preparar respaldo ZIP'):
         st.session_state.pop('opt_backup',None)
         try:
