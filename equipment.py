@@ -46,15 +46,35 @@ def render(query,url,cash,models,commercial,send,secret):
         page=st.number_input('Página',min_value=1,max_value=max(1,(count+9)//10),value=1,key='equipment_page_'+state+search)
         rows=query('SELECT id,model,capacity,status,purchase_price+shipping_cost+repair_cost+other_cost,resale_price FROM inventory'+where+' ORDER BY created_at DESC,id LIMIT 10 OFFSET ?',tuple(args)+((page-1)*10,))
         st.caption(f'{count} equipos encontrados')
-        for ident,model,cap,status,cost,resale in rows:
-            with st.container(border=True):
-                st.markdown('**'+escape(model)+' · '+escape(cap)+'**'); st.caption(status+' · Inversión '+cash(cost)+' · Reventa '+cash(resale)+' · TL-'+ident[:8])
-                action={'Recibido':'Revisar equipo','En revisión técnica':'Revisar equipo','En tránsito':'Rastrear envío','Disponible para venta':'Preparar venta'}.get(status,'Abrir ficha')
-                if st.button(action,key='open_'+ident,use_container_width=True):
-                    st.session_state.tl_equipment_id=ident; st.session_state.tl_equipment_tab={'Recibido':'Inspección','En revisión técnica':'Inspección','En tránsito':'Envío','Disponible para venta':'Publicación'}.get(status,'Resumen'); st.rerun()
+        import workspace
+        view=st.radio('Vista',['Tarjetas','Tabla'],horizontal=True,key='ws_inventory_view')
+        if view=='Tabla':
+            import pandas as pd
+            st.dataframe(pd.DataFrame([(m,c,t,cash(k),cash(v),cash(v-k)) for _,m,c,t,k,v in rows],columns=['Modelo','Capacidad','Estado','Inversión','Reventa','Margen estimado']),hide_index=True,use_container_width=True)
+            if rows:
+                chosen=st.selectbox('Abrir equipo',rows,format_func=lambda r:f'{r[1]} · {r[2]} · {r[0][:8]}')
+                st.button('Abrir ficha',on_click=workspace.open_equipment,args=(chosen[0],))
+        else:
+            photos=st.checkbox('Mostrar fotografías reales',value=False,key='ws_photos')
+            paths={}
+            if photos and rows:
+                ids=[r[0] for r in rows]
+                paths=dict(query("SELECT DISTINCT ON (inventory_id) inventory_id,path FROM commercial_media WHERE mime='image/jpeg' AND inventory_id IN ("+','.join('?' for _ in ids)+") ORDER BY inventory_id,created DESC,id",tuple(ids)))
+            for ident,model,cap,status,cost,resale in rows:
+                with st.container(border=True):
+                    if ident in paths:
+                        try: st.image(workspace.thumbnail(secret,paths[ident]),width=100)
+                        except Exception: st.caption('Fotografía no disponible')
+                    st.markdown('**'+escape(model)+' · '+escape(cap)+'**'); st.caption(status+' · TL-'+ident[:8])
+                    st.markdown('Inversión: **'+cash(cost)+'** · Reventa: **'+cash(resale)+'** · Margen estimado: **'+cash(resale-cost)+'**')
+                    action={'Recibido':'Revisar equipo','En revisión técnica':'Revisar equipo','En tránsito':'Rastrear envío','Disponible para venta':'Preparar venta'}.get(status,'Abrir ficha')
+                    tab={'Recibido':'Inspección','En revisión técnica':'Inspección','En tránsito':'Envío','Disponible para venta':'Publicación'}.get(status,'Resumen')
+                    st.button(action,key='open_'+ident,on_click=workspace.open_equipment,args=(ident,tab),use_container_width=True)
         return
     if st.button('← Volver a mis equipos'):
         st.session_state.pop('tl_equipment_id',None); st.rerun()
+    recent=st.session_state.get('ws_recent',[])
+    st.session_state.ws_recent=[oid]+[x for x in recent if x!=oid][:4]
     r=summary(query,oid)
     if not r:
         st.warning('El equipo ya no existe. Vuelve a la lista.'); return

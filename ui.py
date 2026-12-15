@@ -27,6 +27,14 @@ def style():
       [data-testid="stTextInput"] input,[data-testid="stNumberInput"] input{font-size:16px}
       .tl-metric strong{font-size:1.15rem}
     }
+    .ws-brand{display:flex;align-items:center;gap:10px;margin-bottom:12px}.ws-brand img{width:42px;height:42px;object-fit:contain}.ws-brand b{font-size:1.2rem}.ws-brand small{display:block;color:#94A3B8;font-size:.72rem}
+    .st-key-ws_nav [data-testid="stVerticalBlock"]{gap:3px}
+    .st-key-ws_nav button{border:0;justify-content:flex-start;text-align:left;min-height:40px;padding:6px 10px;background:transparent}
+    .st-key-ws_nav button[kind="primary"]{background:#164E63;color:#7DD3FC}
+    .st-key-ws_nav button:hover{background:#25364b}
+    .st-key-ws_subnav{padding-left:14px;border-left:1px solid #334155;margin-left:12px}
+    .st-key-ws_subnav button{font-size:.85rem;min-height:38px}
+    @media(max-width:768px){.st-key-ws_nav button{min-height:44px}.st-key-workspace_actions [data-testid="stHorizontalBlock"]{flex-wrap:nowrap!important;gap:8px}.st-key-workspace_actions [data-testid="stColumn"]{flex:1 1 0!important;min-width:0!important;width:0!important}.st-key-workspace_actions button{font-size:.85rem;white-space:normal}}
     </style>""",unsafe_allow_html=True)
 
 # Preserve internal route names for existing callbacks.
@@ -37,20 +45,35 @@ BASIC={'Inicio','Mi día','Buscar','Notificaciones','Oportunidades','Negociacion
 def navigation():
     page=st.session_state.get('tl_page','Inicio')
     if page not in LABELS: page='Inicio'
-    st.sidebar.image(branding.LOGO,width=64)
-    st.sidebar.markdown('### '+branding.NAME)
-    st.sidebar.caption('Smart Intelligence & Experience · v'+branding.VERSION)
-    advanced=st.sidebar.toggle('Mostrar opciones avanzadas',key='th_advanced')
-    st.sidebar.button('🔎 Buscar en TiagoHub',key='th_search',on_click=navigate,args=('Buscar',),use_container_width=True)
-    for name,icon,group,pages in NAV:
-        visible=[p for p in pages if advanced or p in BASIC or p==page]
-        if not visible: continue
-        with st.sidebar.expander(icon+' '+name,expanded=page in pages):
-            for p in visible:
-                st.button(LABELS[p],key='nav482_'+p,type='primary' if p==page else 'secondary',use_container_width=True,on_click=navigate,args=(p,))
-    st.sidebar.caption('Las opciones avanzadas conservan todos los módulos.')
+    import base64
+    from pathlib import Path
+    logo=base64.b64encode(Path(branding.LOGO).read_bytes()).decode()
+    st.sidebar.markdown(f'<div class="ws-brand"><img src="data:image/png;base64,{logo}"><div><b>TiagoHub</b><small>Smart Workspace · {branding.VERSION}</small></div></div>',unsafe_allow_html=True)
+    advanced=st.sidebar.toggle('Opciones avanzadas',key='th_advanced')
+    with st.sidebar.container(key='ws_nav'):
+        st.button('Buscar en TiagoHub',icon=':material/search:',key='th_search',on_click=navigate,args=('Buscar',),use_container_width=True)
+        for p,ic in [('Inicio','home'),('Mi día','today'),('Notificaciones','notifications')]:
+            st.button(LABELS[p],icon=':material/'+ic+':',key='ws_direct_'+p,type='primary' if p==page else 'secondary',on_click=navigate,args=(p,),use_container_width=True)
+        icons=['shopping_cart','smartphone','storefront','account_balance_wallet','analytics','settings']
+        available=[]
+        for (name,_,group,pages),ic in zip(NAV[1:],icons):
+            visible=[p for p in pages if advanced or p in BASIC or p==page]
+            if visible: available.append((name,ic,visible))
+        current=next((n for n,_,ps in available if page in ps),'')
+        if st.session_state.get('ws_last_page')!=page:
+            st.session_state.ws_group=current
+            st.session_state.ws_last_page=page
+        for name,ic,pages in available:
+            if name=='Mi dinero': st.caption('ADMINISTRACIÓN')
+            opened=st.session_state.get('ws_group')==name
+            if st.button(name+('  ▾' if opened else '  ›'),icon=':material/'+ic+':',key='ws_group_'+name,use_container_width=True):
+                st.session_state.ws_group='' if opened else name;st.rerun()
+            if opened:
+                with st.container(key='ws_subnav'):
+                    for p in pages:
+                        st.button(LABELS[p],key='nav483_'+p,type='primary' if p==page else 'secondary',use_container_width=True,on_click=navigate,args=(p,))
     if st.sidebar.button('Cerrar sesión',key='th_logout'):
-        st.session_state.clear(); st.rerun()
+        st.session_state.clear();st.rerun()
     section=next((n for n,_,_,ps in NAV if page in ps),'Inicio')
-    st.caption(section+' / '+LABELS[page])
+    if page!='Inicio':st.caption(section+' / '+LABELS[page])
     return page

@@ -29,11 +29,8 @@ def render(query,cash,active_models,navigate):
     st.markdown('<div class="tl-metrics">'+''.join(f'<div class="tl-metric"><small>{escape(label)}</small><strong style="color:{color}">{escape(value)}</strong></div>' for label,value,color in cards)+'</div>',unsafe_allow_html=True)
     with st.expander('Cómo se calculan estos valores'):
         st.caption('Caja estimada según Finanzas. Ganancia de ventas menos gastos generales registrados; no incluye impuestos ni pérdidas por devoluciones no registradas.')
-    st.subheader('¿Qué quieres hacer?')
-    actions=[('Negociar una compra','Negociaciones'),('Registrar equipo comprado','Inventario'),('Rastrear un envío','Envíos'),('Revisar equipo recibido','Inspección'),('Preparar publicación','Publicaciones'),('Registrar venta','Ventas'),('Compradores','Compradores'),('Agenda de entregas','Agenda')]
-    for i in range(0,len(actions),2):
-        for col,(label,target) in zip(st.columns(2),actions[i:i+2]):
-            col.button(label,key='quick_'+target,on_click=navigate,args=(target,),use_container_width=True)
+    import workspace
+    workspace.shortcuts(query,navigate)
     pending=query("SELECT COUNT(*) FROM shipments WHERE state='Entregado' AND received IS NULL")[0][0]
     if pending: st.warning(f'{pending} envío(s) entregados pendientes de confirmar recepción.')
     due=query("SELECT COUNT(*) FROM protection WHERE state='En revisión' AND deadline<=?",(datetime.datetime.now(ZoneInfo('America/Bogota')).date().isoformat(),))[0][0]

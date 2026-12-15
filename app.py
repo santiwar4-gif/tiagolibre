@@ -54,7 +54,7 @@ def send_message(message):
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
 page=ui.navigation()
-st.title('¿Qué necesitas hacer hoy?' if page=='Inicio' else ui.LABELS[page])
+st.title('Mi negocio hoy' if page=='Inicio' else ui.LABELS[page])
 if page in ('Oportunidades','Los más baratos','Historial','Alertas','Monitor','Conexión'):
     st.warning('Búsqueda y monitor de Mercado Libre en simulación. OAuth es una prueba independiente.')
 models=[]; active=[]; commercial={}
@@ -70,8 +70,6 @@ def evaluate(name,price,limit):
     return f'{status} | Oferta inicial: {cash(min(price,lo))} | Máximo a pagar: {cash(hi)} | Reducción mínima: {cash(max(0,price-hi))} ({max(0,price-hi)/max(price,1):.1%}) | Ganancia bruta potencial: {cash(sl-min(price,hi))} a {cash(sh-min(price,lo))}'
 if page=='Inicio':
     import dashboard
-    import experience
-    experience.shortcuts(ui.navigate)
     dashboard.render(query,cash,active,ui.navigate)
     with st.expander('Estado de Mercado Libre'):
         st.write('OAuth:', 'Autorizado en sesión' if st.session_state.get('ml_tokens') else 'Pendiente')
