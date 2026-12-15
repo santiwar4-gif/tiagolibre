@@ -1,7 +1,8 @@
 import streamlit as st
 import branding
-GROUPS={'Inicio':['Inicio'],'Comprar':['Oportunidades','Negociaciones','Los más baratos','Rentabilidad','Historial'],'Mis equipos':['Inventario','Envíos','Inspección','Seguridad IMEI','Devoluciones'],'Vender':['Publicaciones','Compradores','Agenda','Notificaciones','Ventas'],'Mi negocio':['Finanzas','Estadísticas'],'Configuración':['Mis modelos','Telegram','Alertas','Conexión','Monitor','Diagnóstico','Perfil comercial','Multimedia','Almacenamiento']}
+GROUPS={'Inicio':['Inicio','Mi día','Buscar'],'Comprar':['Oportunidades','Negociaciones','Los más baratos','Rentabilidad','Historial'],'Mis equipos':['Inventario','Envíos','Inspección','Seguridad IMEI','Devoluciones'],'Vender':['Publicaciones','Compradores','Agenda','Notificaciones','Ventas'],'Mi negocio':['Finanzas','Estadísticas','Control financiero','Inteligencia de precios','Procesos'],'Configuración':['Mis modelos','Telegram','Alertas','Conexión','Monitor','Diagnóstico','Perfil comercial','Multimedia','Almacenamiento']}
 LABELS={'Notificaciones':'Centro de alertas','Compradores':'Conversaciones con compradores','Agenda':'Agenda de entregas','Perfil comercial':'Perfil comercial','Multimedia':'Almacenamiento multimedia','Inicio':'Inicio','Oportunidades':'Buscar oportunidades','Negociaciones':'Negociar compras','Los más baratos':'Comparar precios','Rentabilidad':'Precios y ganancias','Historial':'Historial de ofertas','Inventario':'Mis equipos y fichas','Envíos':'Rastrear envíos','Inspección':'Revisar equipo','Seguridad IMEI':'Verificar IMEI','Devoluciones':'Controlar devoluciones','Publicaciones':'Preparar publicaciones','Ventas':'Registrar ventas','Finanzas':'Dinero y gastos','Estadísticas':'Resultados del negocio','Mis modelos':'Modelos y precios','Telegram':'Notificaciones Telegram','Alertas':'Alertas de compras','Conexión':'Conectar Mercado Libre','Monitor':'Monitor de compras','Diagnóstico':'Estado del sistema','Almacenamiento':'Copias de seguridad'}
+LABELS.update({p:p for p in ('Mi día','Buscar','Control financiero','Inteligencia de precios','Procesos')})
 HELP={'Inicio':'Consulta tus pendientes y el estado de tu negocio.','Comprar':'Encuentra equipos y negocia su compra.','Mis equipos':'Desde la compra hasta la revisión y devolución.','Vender':'Prepara publicaciones y registra ventas cobradas.','Mi negocio':'Consulta dinero, gastos y ganancias.','Configuración':'Ajustes y herramientas avanzadas.'}
 def navigate(page):
     st.session_state['tl_page']=page
@@ -37,7 +38,7 @@ def navigation():
     st.sidebar.caption(branding.TAGLINE+' · v'+branding.VERSION)
     for g,pages in GROUPS.items():
         st.sidebar.button(icons[g]+' '+g,key='group_'+g,type='primary' if g==group else 'secondary',use_container_width=True,on_click=navigate,args=(pages[0],))
-    if group!='Inicio':
+    if True:
         st.caption(group+' / '+LABELS.get(page,page))
         with st.container(key='tl_subnav'):
             options=GROUPS[group]

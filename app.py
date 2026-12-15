@@ -82,6 +82,13 @@ if page=='Inicio':
             query('INSERT INTO offers(id,model,price,date) VALUES(?,?,?,?)',(uuid.uuid4().hex,name,round(limit*random.uniform(.55,1.15)/1000)*1000,datetime.datetime.now(datetime.timezone.utc).isoformat()))
         st.success('Publicaciones ficticias generadas. Consulta Oportunidades.')
     st.caption('Las simulaciones no envían mensajes automáticamente.')
+elif page in ('Mi día','Control financiero','Inteligencia de precios','Buscar','Procesos'):
+    import workflow
+    if page=='Mi día': workflow.tasks(query,cash)
+    elif page=='Control financiero': workflow.finance(query,cash)
+    elif page=='Inteligencia de precios': workflow.pricing(query,cash)
+    elif page=='Buscar': workflow.search(query)
+    else: workflow.metrics(query)
 elif page=='Mis modelos':
     for name,price,on in models:
         with st.form('edit'+name):
