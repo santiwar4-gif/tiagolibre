@@ -54,11 +54,6 @@ def send_message(message):
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
 page=ui.navigation()
-with st.sidebar:
-    st.button('Buscar equipo',key='opt_search',on_click=ui.navigate,args=('Buscar',),use_container_width=True)
-if page in ui.GROUPS['Configuración']:
-    if st.button('Cerrar sesión',key='logout'):
-        st.session_state.clear(); st.rerun()
 st.title('¿Qué necesitas hacer hoy?' if page=='Inicio' else ui.LABELS[page])
 if page in ('Oportunidades','Los más baratos','Historial','Alertas','Monitor','Conexión'):
     st.warning('Búsqueda y monitor de Mercado Libre en simulación. OAuth es una prueba independiente.')
@@ -75,6 +70,8 @@ def evaluate(name,price,limit):
     return f'{status} | Oferta inicial: {cash(min(price,lo))} | Máximo a pagar: {cash(hi)} | Reducción mínima: {cash(max(0,price-hi))} ({max(0,price-hi)/max(price,1):.1%}) | Ganancia bruta potencial: {cash(sl-min(price,hi))} a {cash(sh-min(price,lo))}'
 if page=='Inicio':
     import dashboard
+    import experience
+    experience.shortcuts(ui.navigate)
     dashboard.render(query,cash,active,ui.navigate)
     with st.expander('Estado de Mercado Libre'):
         st.write('OAuth:', 'Autorizado en sesión' if st.session_state.get('ml_tokens') else 'Pendiente')
@@ -273,6 +270,9 @@ elif page=='Conexión':
                 st.rerun()
         st.info('Los tokens se conservan únicamente en esta sesión. No se guardan en copias ni en Supabase. La renovación es manual; el motor sigue en simulación.')
 
+elif page in ('Rotación','Reinversión','Auditoría'):
+    import experience
+    experience.render(page,query,cash)
 elif page=='Edición rápida':
     import optimization
     optimization.quick(query)
@@ -280,6 +280,8 @@ elif page=='Optimización':
     import optimization
     optimization.performance()
     optimization.media_panel(query)
+    import experience
+    experience.thumbnails(query,secret)
     optimization.backup_panel(url,secret)
 elif page=='Diagnóstico':
     import diagnostics

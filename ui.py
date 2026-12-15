@@ -29,22 +29,28 @@ def style():
     }
     </style>""",unsafe_allow_html=True)
 
+# Preserve internal route names for existing callbacks.
+GROUPS['Mi negocio'] += ['Rotación','Reinversión','Auditoría']
+LABELS.update({'Rotación':'Rotación de inventario','Reinversión':'Simulador de reinversión','Auditoría':'Historial de cambios'})
+NAV=[('Inicio','🏠','Inicio',['Inicio','Mi día','Buscar','Notificaciones']),('Compras','🛒','Comprar',GROUPS['Comprar']),('Mis equipos','📱','Mis equipos',GROUPS['Mis equipos']),('Ventas','🏷️','Vender',[p for p in GROUPS['Vender'] if p!='Notificaciones']),('Mi dinero','💰','Mi negocio',['Finanzas','Control financiero','Reinversión','Estadísticas']),('Inteligencia','📊','Mi negocio',['Inteligencia de precios','Rotación','Procesos','Auditoría']),('Configuración','⚙️','Configuración',GROUPS['Configuración'])]
+BASIC={'Inicio','Mi día','Buscar','Notificaciones','Oportunidades','Negociaciones','Rentabilidad','Inventario','Envíos','Inspección','Devoluciones','Publicaciones','Compradores','Agenda','Ventas','Finanzas','Control financiero','Mis modelos','Optimización'}
 def navigation():
     page=st.session_state.get('tl_page','Inicio')
-    group=next((g for g,p in GROUPS.items() if page in p),'Inicio')
-    icons={'Inicio':'🏠','Comprar':'🛒','Mis equipos':'📱','Vender':'🏷️','Mi negocio':'📊','Configuración':'⚙️'}
+    if page not in LABELS: page='Inicio'
     st.sidebar.image(branding.LOGO,width=64)
     st.sidebar.markdown('### '+branding.NAME)
-    st.sidebar.caption(branding.TAGLINE+' · v'+branding.VERSION)
-    for g,pages in GROUPS.items():
-        st.sidebar.button(icons[g]+' '+g,key='group_'+g,type='primary' if g==group else 'secondary',use_container_width=True,on_click=navigate,args=(pages[0],))
-    if True:
-        st.caption(group+' / '+LABELS.get(page,page))
-        with st.container(key='tl_subnav'):
-            options=GROUPS[group]
-            if group in ('Mi negocio','Configuración'):
-                options=GROUPS['Mi negocio']+GROUPS['Configuración']
-            choice=st.selectbox('Ir a',options,index=options.index(page),format_func=lambda p:LABELS[p],key='tl_select_'+page)
-            if choice!=page:
-                navigate(choice); st.rerun()
-    return page if page in LABELS else 'Inicio'
+    st.sidebar.caption('Smart Intelligence & Experience · v'+branding.VERSION)
+    advanced=st.sidebar.toggle('Mostrar opciones avanzadas',key='th_advanced')
+    st.sidebar.button('🔎 Buscar en TiagoHub',key='th_search',on_click=navigate,args=('Buscar',),use_container_width=True)
+    for name,icon,group,pages in NAV:
+        visible=[p for p in pages if advanced or p in BASIC or p==page]
+        if not visible: continue
+        with st.sidebar.expander(icon+' '+name,expanded=page in pages):
+            for p in visible:
+                st.button(LABELS[p],key='nav482_'+p,type='primary' if p==page else 'secondary',use_container_width=True,on_click=navigate,args=(p,))
+    st.sidebar.caption('Las opciones avanzadas conservan todos los módulos.')
+    if st.sidebar.button('Cerrar sesión',key='th_logout'):
+        st.session_state.clear(); st.rerun()
+    section=next((n for n,_,_,ps in NAV if page in ps),'Inicio')
+    st.caption(section+' / '+LABELS[page])
+    return page

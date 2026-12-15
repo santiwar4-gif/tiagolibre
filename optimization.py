@@ -60,17 +60,30 @@ def quick(q):
     key='opt_draft_'+oid
     if st.session_state.pop(key+'_reset',False):
         for k in (key,key+'_n',key+'_p'): st.session_state.pop(k,None)
-    draft=st.session_state.setdefault(key,{'notes':notes,'price':price,'version':version})
+    try:
+        persisted=q('SELECT notes,price,base_version FROM th_drafts WHERE inventory_id=?',(oid,))
+    except Exception:
+        persisted=[]
+    initial=dict(zip(('notes','price','version'),persisted[0])) if persisted else {'notes':notes,'price':price,'version':version}
+    draft=st.session_state.setdefault(key,initial)
     def save_draft():
         draft.update(notes=st.session_state[key+'_n'],price=st.session_state[key+'_p'])
     st.text_area('Notas',value=draft['notes'],key=key+'_n',on_change=save_draft)
     st.number_input('Reventa estimada COP',min_value=0,max_value=100000000,value=int(draft['price']),key=key+'_p',on_change=save_draft)
-    st.caption('Borrador en esta sesión; no sobrevive al cierre o reinicio.')
+    st.caption('Borrador de sesión. Puedes conservarlo en Supabase explícitamente.')
+    if st.button('Conservar borrador en Supabase'):
+        try:
+            q('INSERT INTO th_drafts(inventory_id,notes,price,base_version) VALUES(?,?,?,?) ON CONFLICT(inventory_id) DO UPDATE SET notes=EXCLUDED.notes,price=EXCLUDED.price,base_version=EXCLUDED.base_version',(oid,draft['notes'],draft['price'],draft['version']))
+            st.success('Borrador persistente guardado.')
+        except Exception: st.error('No se guardó el borrador permanente. Revisa la migración.')
     if st.button('Guardar cambios rápidos'):
         result=q("UPDATE inventory SET notes=?,resale_price=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND updated_at=? AND status NOT IN ('Vendido','Devuelto','Cancelado') RETURNING id",(draft['notes'],draft['price'],oid,draft['version']))
-        if result: st.session_state[key+'_reset']=True; st.success('Cambios guardados.'); st.rerun()
+        if result:
+            q('DELETE FROM th_drafts WHERE inventory_id=?',(oid,))
+            st.session_state[key+'_reset']=True; st.success('Cambios guardados.'); st.rerun()
         else: st.warning('El registro cambió. Descarta el borrador y revisa los datos actuales.')
     if st.button('Descartar borrador'):
+        q('DELETE FROM th_drafts WHERE inventory_id=?',(oid,))
         st.session_state[key+'_reset']=True
         st.rerun()
 
