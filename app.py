@@ -54,6 +54,8 @@ def send_message(message):
     except (requests.RequestException,ValueError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
 page=ui.navigation()
+with st.sidebar:
+    st.button('Buscar equipo',key='opt_search',on_click=ui.navigate,args=('Buscar',),use_container_width=True)
 if page in ui.GROUPS['Configuración']:
     if st.button('Cerrar sesión',key='logout'):
         st.session_state.clear(); st.rerun()
@@ -271,6 +273,14 @@ elif page=='Conexión':
                 st.rerun()
         st.info('Los tokens se conservan únicamente en esta sesión. No se guardan en copias ni en Supabase. La renovación es manual; el motor sigue en simulación.')
 
+elif page=='Edición rápida':
+    import optimization
+    optimization.quick(query)
+elif page=='Optimización':
+    import optimization
+    optimization.performance()
+    optimization.media_panel(query)
+    optimization.backup_panel(url,secret)
 elif page=='Diagnóstico':
     import diagnostics
     diagnostics.render(query,url,secret)
