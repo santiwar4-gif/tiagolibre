@@ -45,10 +45,12 @@ def render(q,secret,oid=None):
                     if existing and existing[0][0]!=path:
                         raise ValueError('La ruta registrada no coincide. No se modificó el registro.')
                     # Reupload identical content also repairs missing objects.
-                    api(secret,'POST','object/'+BUCKET+'/'+quote(path,safe='/'),data=data,headers={'Content-Type':mime,'x-upsert':'true'})
-                    stored=api(secret,'GET','object/authenticated/'+BUCKET+'/'+quote(path,safe='/')).content
+                    api(secret,'POST','object/'+BUCKET+'/'+quote(path,safe='/'),files={'file':(ident+'.'+ext,data,mime)},headers={'x-upsert':'true','Cache-Control':'no-cache'})
+                    response=api(secret,'GET','object/authenticated/'+BUCKET+'/'+quote(path,safe='/'),headers={'Cache-Control':'no-cache','Accept-Encoding':'identity'})
+                    stored=response.content
                     if stored!=data:
-                        raise ValueError('Storage devolvió contenido diferente. No se creó un registro nuevo.')
+                        content_type=response.headers.get('Content-Type','desconocido').split(';')[0]
+                        raise ValueError(f'Storage devolvió contenido diferente. Enviado: {len(data)} bytes; recibido: {len(stored)} bytes; tipo: {content_type}. No se creó un registro nuevo.')
                     q('INSERT INTO commercial_media (id,inventory_id,path,mime,bytes,label,keep,created) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING',(ident,oid,path,mime,len(data),label,int(keep),now()))
                     if not q('SELECT id FROM commercial_media WHERE id=?',(ident,)):
                         raise ValueError('Archivo subido, pero no se confirmó el registro. Reintenta con el mismo archivo.')
