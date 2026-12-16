@@ -9,7 +9,7 @@ def api(secret,method,path,**kwargs):
     if not base or not key: raise ValueError('Configura SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Streamlit Secrets.')
     headers={'Authorization':'Bearer '+key,'apikey':key,**kwargs.pop('headers',{})}
     r=requests.request(method,base+'/storage/v1/'+path,headers=headers,timeout=40,**kwargs)
-    if not r.ok: raise ValueError('Storage respondió HTTP '+str(r.status_code))
+    if not 200 <= r.status_code < 300: raise ValueError(f'Storage: {method} HTTP {r.status_code}. Revisa la conexión y los permisos del servidor.')
     return r
 
 def compress(data):
@@ -29,7 +29,10 @@ def render(q,secret,oid=None):
     st.caption('Solo material comercial. No subas IMEI, números de serie ni datos personales. Las fotos se convierten a JPEG sin metadatos.')
     with st.form('gallery'+oid):
         files=st.file_uploader('Fotos o videos MP4 ya comprimidos',type=['jpg','jpeg','png','webp','heic','heif','mp4'],accept_multiple_files=True); keep=st.checkbox('Conservar como evidencia histórica'); label=st.text_input('Descripción'); ok=st.checkbox('Revisé que no contienen datos privados')
-        if st.form_submit_button('Guardar archivos') and ok:
+        submitted=st.form_submit_button('Guardar archivos')
+        if submitted and not ok: st.warning('Confirma que los archivos no contienen datos privados.')
+        elif submitted and not files: st.warning('Selecciona al menos un archivo.')
+        elif submitted:
             for f in files:
                 try:
                     raw=f.getvalue()
@@ -38,10 +41,22 @@ def render(q,secret,oid=None):
                         data=raw; mime='video/mp4'; ext='mp4'
                     else:data=compress(raw);mime='image/jpeg';ext='jpg'
                     ident=hashlib.sha256(oid.encode()+data).hexdigest(); path=oid+'/'+ident+'.'+ext
-                    if q('SELECT id FROM commercial_media WHERE id=?',(ident,)):continue
+                    existing=q('SELECT path FROM commercial_media WHERE id=?',(ident,))
+                    if existing and existing[0][0]!=path:
+                        raise ValueError('La ruta registrada no coincide. No se modificó el registro.')
+                    # Reupload identical content also repairs missing objects.
                     api(secret,'POST','object/'+BUCKET+'/'+quote(path,safe='/'),data=data,headers={'Content-Type':mime,'x-upsert':'true'})
-                    q('INSERT INTO commercial_media VALUES(?,?,?,?,?,?,?,?)',(ident,oid,path,mime,len(data),label,int(keep),now()));st.success('Guardado: '+f.name)
-                except Exception as e:st.error(str(e) if isinstance(e,ValueError) else 'No se pudo guardar el archivo.')
+                    stored=api(secret,'GET','object/authenticated/'+BUCKET+'/'+quote(path,safe='/')).content
+                    if stored!=data:
+                        raise ValueError('Storage devolvió contenido diferente. No se creó un registro nuevo.')
+                    q('INSERT INTO commercial_media (id,inventory_id,path,mime,bytes,label,keep,created) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING',(ident,oid,path,mime,len(data),label,int(keep),now()))
+                    if not q('SELECT id FROM commercial_media WHERE id=?',(ident,)):
+                        raise ValueError('Archivo subido, pero no se confirmó el registro. Reintenta con el mismo archivo.')
+                    st.success(('Archivo verificado o recuperado: ' if existing else 'Guardado y verificado: ')+f.name)
+                except requests.RequestException:
+                    st.error('No se pudo conectar con Storage. Revisa la conexión del servidor y vuelve a intentar.')
+                except Exception as e:
+                    st.error(str(e) if isinstance(e,ValueError) else 'No se pudo completar el guardado. Reintenta con el mismo archivo.')
     for ident,path,mime,size,label,keep in q('SELECT id,path,mime,bytes,label,keep FROM commercial_media WHERE inventory_id=? ORDER BY created DESC',(oid,)):
         st.write(f'{label or mime} · {size/1024:.0f} KB'+(' · Protegido' if keep else ''))
         if st.button('Preparar descarga',key='media'+ident):
