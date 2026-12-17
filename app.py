@@ -225,6 +225,7 @@ elif page=='Conexión':
                 if not isinstance(data,dict) or not data.get('access_token') or not data.get('refresh_token') or int(data.get('expires_in',0))<=0:
                     st.error('Respuesta sin token de acceso.'); return False
                 st.session_state.pop('ml485_results',None)
+                st.session_state.pop('ml486_records',None)
                 st.session_state.ml_tokens=data
                 st.session_state.ml_expiry=time.time()+int(data.get('expires_in',0))
                 return True
@@ -259,9 +260,9 @@ elif page=='Conexión':
             if st.button('Renovar autorización'):
                 if not tokens.get('refresh_token'): st.error('No hay token de renovación. Autoriza nuevamente.')
                 elif exchange({'grant_type':'refresh_token','client_id':client_id,'client_secret':client_secret,'refresh_token':tokens['refresh_token']}): st.rerun()
-            smart_connection.render(st,tokens,st.session_state.get('ml_expiry',0),client_secret)
+            smart_connection.render(st,tokens,st.session_state.get('ml_expiry',0),client_secret,commercial)
             if st.button('Desconectar sesión local'):
-                for k in ('ml_tokens','ml_expiry','ml_pending','ml485_results'): st.session_state.pop(k,None)
+                for k in ('ml_tokens','ml_expiry','ml_pending','ml485_results','ml486_records'): st.session_state.pop(k,None)
                 st.rerun()
         st.info('Los tokens se conservan únicamente en esta sesión. No se guardan en copias ni en Supabase. La renovación es manual; el motor sigue en simulación.')
 
