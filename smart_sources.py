@@ -18,10 +18,12 @@ def capture(text,names):
     model=matches[0] if matches else None
     if re.search(r'iphone\s+\d+\s+mini\b',text,re.I): model=None
     cap=re.search(r'\b(64|128|256|512)\s*gb\b|\b([12])\s*tb\b',text,re.I)
-    bat=re.search(r'(?:bater[ií]a|salud de bater[ií]a)\s*(?:en|al|de|:)?\s*(\d{1,3})\s*%',text,re.I)
+    bat=re.search(r'\b(?:bater[ií]a|bat\.?|battery(?: health)?)\s*(?:en|al|de|:)?\s*(\d{1,3})(?!\d)\s*(?:%|(?=$|[,.);\s]))',text,re.I)
+    color=re.search(r'\b(blanco estelar|negro medianoche|azul|rosa|rosado|verde|rojo|morado|blanco|negro|dorado|plata|grafito)\b',text,re.I)
+    condition=re.search(r'\b(usado|nuevo|reacondicionado)\b',text,re.I)
     prices=re.findall(r'(?:\$\s*|COP\s*)(\d{1,3}(?:[. ]\d{3})+|\d{5,9})(?!\d)',text,re.I)
     values={int(re.sub(r'\D','',p)) for p in prices}
-    return dict(model=model,capacity=(cap.group(1)+' GB' if cap.group(1) else cap.group(2)+' TB') if cap else '',battery=bat.group(1)+'%' if bat and 0<int(bat.group(1))<=100 else '',price=next(iter(values)) if len(values)==1 else 0)
+    return dict(color=color.group(0) if color else "",condition=condition.group(0) if condition else "",model=model,capacity=(cap.group(1)+' GB' if cap.group(1) else cap.group(2)+' TB') if cap else '',battery=bat.group(1)+'%' if bat and 0<int(bat.group(1))<=100 else '',price=next(iter(values)) if len(values)==1 else 0)
 
 def search_url(model,ceiling):
     return 'https://listado.mercadolibre.com.co/celulares-telefonos/celulares-smartphones/apple/usado/'+quote('-'.join(model.lower().split()),safe='-')+'_PriceRange_0COP-'+str(int(ceiling))+'COP_NoIndex_True'
@@ -58,7 +60,7 @@ def render_catalog(st,tokens,expiry,secret):
             st.dataframe(rows)
 
 def render(st,query,models,commercial,tokens,expiry,secret):
-    st.subheader('Smart Sources · v4.8.7.1')
+    st.subheader('Smart Sources · v4.8.7.2')
     a,b,c=st.tabs(['Smart Catalog','Smart Search','Smart Capture'])
     with a: render_catalog(st,tokens,expiry,secret)
     with b:
@@ -71,7 +73,7 @@ def render(st,query,models,commercial,tokens,expiry,secret):
         raw=st.text_area('Pega el texto de la publicación',key='ss_raw')
         if st.button('Detectar datos',key='ss_detect'):
             d=capture(raw,names)
-            for k in ('capacity','battery','price'): st.session_state['ss_'+k]=d[k]
+            for k in ('capacity','battery','price','color','condition'): st.session_state['ss_'+k]=d[k]
             if d['model']: st.session_state.ss_model=d['model']
             else: st.warning('Modelo no identificado: selecciona manualmente.')
         model=st.selectbox('Modelo confirmado',names,key='ss_model')
@@ -80,7 +82,12 @@ def render(st,query,models,commercial,tokens,expiry,secret):
         seller=st.text_input('Vendedor',key='ss_seller')
         capacity=st.text_input('Capacidad',key='ss_capacity')
         battery=st.text_input('Batería',key='ss_battery')
-        price=st.number_input('Precio publicado COP',min_value=0,step=10000,key='ss_price')
+        color=st.text_input('Color',key='ss_color')
+        condition=st.text_input('Condición declarada',key='ss_condition')
+        bm=re.fullmatch(r'\s*(\d{1,3})\s*%?\s*',battery)
+        if bm and 0<int(bm.group(1))<75: st.error('Batería inferior al mínimo de 75%. No cumple el criterio técnico.')
+        elif not bm or not 0<int(bm.group(1))<=100: st.warning('Batería pendiente de confirmar.')
+        price=st.number_input('Precio publicado COP' ,min_value=0,step=10000,key='ss_price')
         resale=st.number_input('Reventa COP',min_value=0,value=sl or 0,step=10000,key='ss_resale_'+model)
         cost=st.number_input('Gastos COP',min_value=0,step=5000,key='ss_cost')
         target=st.number_input('Ganancia objetivo COP',min_value=0,value=100000,step=10000,key='ss_target')
@@ -92,7 +99,7 @@ def render(st,query,models,commercial,tokens,expiry,secret):
             st.caption('Evaluación económica únicamente. Verifica batería mínima, pantalla original e iCloud antes de comprar.')
         confirmed=st.checkbox('Confirmé los datos y quiero registrar una oportunidad real',key='ss_confirm')
         if st.button('Registrar en Negociaciones',disabled=not confirmed,key='ss_save'):
-            try: result=save(query,link,model,seller,capacity,battery,notes,price,resale,cost)
+            try: result=save(query,link,model,seller,capacity,battery,notes+f"\nColor: {color}; condición declarada: {condition}",price,resale,cost)
             except Exception: st.error('No se pudo guardar. Revisa Negociaciones antes de reintentar.')
             else:
                 if result=='saved': st.success('Oportunidad registrada en Compras → Negociaciones.')

@@ -5,6 +5,7 @@ from urllib.parse import urlencode, urlsplit, parse_qs
 import branding
 import smart_connection
 import smart_sources
+import smart_session
 st.set_page_config(page_title=branding.NAME+' v'+branding.VERSION,page_icon=branding.LOGO,layout='wide',initial_sidebar_state='collapsed')
 import ui
 ui.style()
@@ -215,25 +216,29 @@ elif page=='Conexión':
     if not all((client_id,client_secret,redirect)):
         st.warning('Configura ML_CLIENT_ID, ML_CLIENT_SECRET y ML_REDIRECT_URI en Secrets.')
     else:
+        manager=None
+        def apply_session(data):
+            for k in ('ml_tokens','ml_expiry'): st.session_state.pop(k,None)
+            if data:
+                st.session_state.ml_tokens=data['tokens']
+                st.session_state.ml_expiry=data['expiry']
+        try:
+            manager=smart_session.Session(url,str(secret('ML_TOKEN_KEY')),client_id,client_secret)
+            apply_session(manager.transaction('load'))
+        except smart_session.SessionError as e:
+            apply_session(None); st.warning(str(e))
+        except Exception:
+            apply_session(None); st.warning('No se pudo recuperar la conexión segura. Revisa SQL, clave y base de datos.')
         def exchange(payload):
             try:
-                r=requests.post('https://api.mercadolibre.com/oauth/token',data=payload,timeout=20,allow_redirects=False)
-                if not r.ok:
-                    st.error(f'Mercado Libre rechazó la autorización (HTTP {r.status_code}).')
-                    st.text(smart_connection.error_detail(r,tuple(payload.values())))
-                    return False
-                data=r.json()
-                if not isinstance(data,dict) or not data.get('access_token') or not data.get('refresh_token') or int(data.get('expires_in',0))<=0:
-                    st.error('Respuesta sin token de acceso.'); return False
-                st.session_state.pop('ml485_results',None)
-                st.session_state.pop('ml486_records',None)
-                st.session_state.pop('ss_catalog',None)
-                st.session_state.ml_tokens=data
-                st.session_state.ml_expiry=time.time()+int(data.get('expires_in',0))
+                if manager is None: return False
+                apply_session(manager.transaction('authorize',payload))
+                for k in ('ml485_results','ml486_records','ss_catalog'): st.session_state.pop(k,None)
                 return True
-            except (requests.RequestException,ValueError):
-                st.error('No se pudo completar la comunicación con Mercado Libre.'); return False
-        if st.button('Preparar autorización nueva'):
+            except smart_session.SessionError as e: st.error(str(e))
+            except Exception: st.error('No se pudo guardar la conexión segura. Revisa la configuración antes de autorizar otra vez.')
+            return False
+        if st.button('Preparar autorización nueva',disabled=manager is None):
             verifier=secrets.token_urlsafe(64)
             state=secrets.token_urlsafe(32)
             challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
@@ -258,16 +263,20 @@ elif page=='Conexión':
                         st.success('Autorización obtenida.'); st.rerun()
         tokens=st.session_state.get('ml_tokens')
         if tokens:
-            st.success('Autorización obtenida en esta sesión.')
+            st.success('Conexión persistente recuperada.')
             if st.button('Renovar autorización'):
-                if not tokens.get('refresh_token'): st.error('No hay token de renovación. Autoriza nuevamente.')
-                elif exchange({'grant_type':'refresh_token','client_id':client_id,'client_secret':client_secret,'refresh_token':tokens['refresh_token']}): st.rerun()
+                try:
+                    apply_session(manager.transaction('load',force=True)); st.rerun()
+                except Exception: st.error('No se pudo renovar. Revisa la conexión o autoriza nuevamente.')
             smart_connection.render(st,tokens,st.session_state.get('ml_expiry',0),client_secret,commercial)
-            if st.button('Desconectar sesión local'):
+        if manager and st.button('Eliminar conexión guardada'):
+            try: manager.transaction('delete')
+            except Exception: st.error('No se pudo eliminar la conexión.')
+            else:
                 for k in ('ml_tokens','ml_expiry','ml_pending','ml485_results','ml486_records','ss_catalog'): st.session_state.pop(k,None)
                 st.rerun()
         smart_sources.render(st,query,models,commercial,st.session_state.get('ml_tokens'),st.session_state.get('ml_expiry',0),client_secret)
-        st.info('Los tokens se conservan únicamente en esta sesión. No se guardan en copias ni en Supabase. La renovación es manual; el motor sigue en simulación.')
+        st.info('Los tokens se guardan cifrados en una tabla privada. Se recuperan y renuevan al abrir Conectar Mercado Libre. El monitor sigue en simulación. Eliminar la conexión local no revoca el permiso en Mercado Libre.')
 
 elif page in ('Rotación','Reinversión','Auditoría'):
     import experience
