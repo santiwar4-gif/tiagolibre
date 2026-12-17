@@ -4,6 +4,7 @@ import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
 import branding
 import smart_connection
+import smart_sources
 st.set_page_config(page_title=branding.NAME+' v'+branding.VERSION,page_icon=branding.LOGO,layout='wide',initial_sidebar_state='collapsed')
 import ui
 ui.style()
@@ -226,6 +227,7 @@ elif page=='Conexión':
                     st.error('Respuesta sin token de acceso.'); return False
                 st.session_state.pop('ml485_results',None)
                 st.session_state.pop('ml486_records',None)
+                st.session_state.pop('ss_catalog',None)
                 st.session_state.ml_tokens=data
                 st.session_state.ml_expiry=time.time()+int(data.get('expires_in',0))
                 return True
@@ -262,8 +264,9 @@ elif page=='Conexión':
                 elif exchange({'grant_type':'refresh_token','client_id':client_id,'client_secret':client_secret,'refresh_token':tokens['refresh_token']}): st.rerun()
             smart_connection.render(st,tokens,st.session_state.get('ml_expiry',0),client_secret,commercial)
             if st.button('Desconectar sesión local'):
-                for k in ('ml_tokens','ml_expiry','ml_pending','ml485_results','ml486_records'): st.session_state.pop(k,None)
+                for k in ('ml_tokens','ml_expiry','ml_pending','ml485_results','ml486_records','ss_catalog'): st.session_state.pop(k,None)
                 st.rerun()
+        smart_sources.render(st,query,models,commercial,st.session_state.get('ml_tokens'),st.session_state.get('ml_expiry',0),client_secret)
         st.info('Los tokens se conservan únicamente en esta sesión. No se guardan en copias ni en Supabase. La renovación es manual; el motor sigue en simulación.')
 
 elif page in ('Rotación','Reinversión','Auditoría'):
