@@ -6,8 +6,22 @@ class SessionError(Exception): pass
 class Session:
     def __init__(self,url,key,client_id,secret):
         if not url or not key: raise SessionError('Configura DATABASE_URL y ML_TOKEN_KEY.')
-        self.url=url; self.cipher=Fernet(key.encode()); self.client_id=client_id; self.secret=secret
+        self.url=url; self.client_id=client_id; self.secret=secret
+        try: self.cipher=Fernet(key.strip().encode('ascii'))
+        except (ValueError, UnicodeError): raise SessionError('Cifrado: ML_TOKEN_KEY no tiene formato Fernet válido.') from None
     def transaction(self,action,payload=None,force=False):
+        try: return self._transaction(action,payload,force)
+        except SessionError: raise
+        except Exception as exc:
+            from cryptography.fernet import InvalidToken
+            if isinstance(exc,InvalidToken): message='Cifrado: no se puede descifrar la sesión guardada.'
+            elif isinstance(exc,requests.RequestException): message='Red: error de comunicación con Mercado Libre.'
+            else:
+                code=getattr(exc,'sqlstate',None)
+                messages={'42501':'Base de datos: permisos insuficientes (42501).','42P01':'Base de datos: tabla no encontrada (42P01).','42703':'Base de datos: columna no encontrada (42703).','55P03':'Base de datos: bloqueo temporal (55P03).'}
+                message=messages.get(code,'Error de sesión: '+type(exc).__name__)
+            raise SessionError(message) from None
+    def _transaction(self,action,payload=None,force=False):
         import psycopg
         with psycopg.connect(self.url,connect_timeout=10) as db:
             db.execute('SET LOCAL lock_timeout = \'30s\'')

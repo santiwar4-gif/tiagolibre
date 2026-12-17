@@ -226,9 +226,9 @@ elif page=='Conexión':
             manager=smart_session.Session(url,str(secret('ML_TOKEN_KEY')),client_id,client_secret)
             apply_session(manager.transaction('load'))
         except smart_session.SessionError as e:
-            apply_session(None); st.warning(str(e))
+            manager=None; apply_session(None); st.warning(str(e))
         except Exception:
-            apply_session(None); st.warning('No se pudo recuperar la conexión segura. Revisa SQL, clave y base de datos.')
+            manager=None; apply_session(None); st.warning('Inicialización de sesión: '+type(e).__name__)
         def exchange(payload):
             try:
                 if manager is None: return False
