@@ -24,7 +24,7 @@ def capture(text,names):
     return dict(model=model,capacity=(cap.group(1)+' GB' if cap.group(1) else cap.group(2)+' TB') if cap else '',battery=bat.group(1)+'%' if bat and 0<int(bat.group(1))<=100 else '',price=next(iter(values)) if len(values)==1 else 0)
 
 def search_url(model,ceiling):
-    return 'https://listado.mercadolibre.com.co/'+quote(model.lower().replace(' ','-'),safe='-')+'_PriceRange_0COP-'+str(int(ceiling))+'_ITEM*CONDITION_2230581'
+    return 'https://listado.mercadolibre.com.co/celulares-telefonos/celulares-smartphones/apple/usado/'+quote('-'.join(model.lower().split()),safe='-')+'_PriceRange_0COP-'+str(int(ceiling))+'COP_NoIndex_True'
 
 def save(query,link,model,seller,capacity,battery,notes,price,resale,cost):
     key=canonical(link)
@@ -58,13 +58,13 @@ def render_catalog(st,tokens,expiry,secret):
             st.dataframe(rows)
 
 def render(st,query,models,commercial,tokens,expiry,secret):
-    st.subheader('Smart Sources · v4.8.7')
+    st.subheader('Smart Sources · v4.8.7.1')
     a,b,c=st.tabs(['Smart Catalog','Smart Search','Smart Capture'])
     with a: render_catalog(st,tokens,expiry,secret)
     with b:
-        st.caption('Abre Mercado Libre en tu navegador. Confirma los filtros de usados y precio máximo en la página; no se extraen datos automáticamente.')
+        st.caption('Abre Mercado Libre en tu navegador. Enlaces con condición Usado y rango de 0 al límite de búsqueda configurado; verifica que Mercado Libre los aplique; no se extraen datos automáticamente.')
         for name,ceiling,on in models:
-            if on and ceiling>0 and 'mini' not in name.lower(): st.link_button(f'{name} · hasta ${ceiling:,}',search_url(name,ceiling))
+            if on and ceiling>0 and 'mini' not in name.lower(): st.link_button(f'{name} · Usado · hasta ${ceiling:,}'.replace(',','.'),search_url(name,ceiling))
     with c:
         names=[m[0] for m in models if 'mini' not in m[0].lower()]
         if not names: st.info('Configura modelos primero.'); return
