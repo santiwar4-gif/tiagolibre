@@ -3,6 +3,7 @@ import hmac, sqlite3, os, random, datetime, uuid, requests
 import secrets, hashlib, base64, time
 from urllib.parse import urlencode, urlsplit, parse_qs
 import branding
+import smart_connection
 st.set_page_config(page_title=branding.NAME+' v'+branding.VERSION,page_icon=branding.LOGO,layout='wide',initial_sidebar_state='collapsed')
 import ui
 ui.style()
@@ -51,7 +52,7 @@ def send_message(message):
     try:
         r=requests.post(f'https://api.telegram.org/bot{token}/sendMessage',json={'chat_id':chat,'text':message},timeout=15)
         return r.ok and r.json().get('ok') is True
-    except (requests.RequestException,ValueError): return False
+    except (requests.RequestException,ValueError,TypeError): return False
 def cash(n): return '$'+f'{n:,}'.replace(',','.')
 page=ui.navigation()
 st.title('Mi negocio hoy' if page=='Inicio' else ui.LABELS[page])
@@ -218,10 +219,12 @@ elif page=='Conexión':
                 r=requests.post('https://api.mercadolibre.com/oauth/token',data=payload,timeout=20,allow_redirects=False)
                 if not r.ok:
                     st.error(f'Mercado Libre rechazó la autorización (HTTP {r.status_code}).')
+                    st.text(smart_connection.error_detail(r,tuple(payload.values())))
                     return False
                 data=r.json()
-                if not data.get('access_token'):
+                if not isinstance(data,dict) or not data.get('access_token') or not data.get('refresh_token') or int(data.get('expires_in',0))<=0:
                     st.error('Respuesta sin token de acceso.'); return False
+                st.session_state.pop('ml485_results',None)
                 st.session_state.ml_tokens=data
                 st.session_state.ml_expiry=time.time()+int(data.get('expires_in',0))
                 return True
@@ -256,18 +259,9 @@ elif page=='Conexión':
             if st.button('Renovar autorización'):
                 if not tokens.get('refresh_token'): st.error('No hay token de renovación. Autoriza nuevamente.')
                 elif exchange({'grant_type':'refresh_token','client_id':client_id,'client_secret':client_secret,'refresh_token':tokens['refresh_token']}): st.rerun()
-            if st.button('Probar acceso a la API'):
-                if time.time()>=st.session_state.get('ml_expiry',0):
-                    st.warning('Token vencido. Renueva la autorización.')
-                else:
-                    for label,endpoint,params in [('Identidad','https://api.mercadolibre.com/users/me',{}),('Búsqueda Colombia','https://api.mercadolibre.com/sites/MCO/search',{'q':'iphone 13','condition':'used','limit':1})]:
-                        try:
-                            r=requests.get(endpoint,params=params,headers={'Authorization':'Bearer '+tokens['access_token']},timeout=15,allow_redirects=False)
-                            st.write(f'{label}: HTTP {r.status_code}')
-                            if r.ok and label=='Búsqueda Colombia': st.write('Resultados informados:',r.json().get('paging',{}).get('total','No informado'))
-                        except (requests.RequestException,ValueError): st.error(f'{label}: error de comunicación.')
+            smart_connection.render(st,tokens,st.session_state.get('ml_expiry',0),client_secret)
             if st.button('Desconectar sesión local'):
-                for k in ('ml_tokens','ml_expiry','ml_pending'): st.session_state.pop(k,None)
+                for k in ('ml_tokens','ml_expiry','ml_pending','ml485_results'): st.session_state.pop(k,None)
                 st.rerun()
         st.info('Los tokens se conservan únicamente en esta sesión. No se guardan en copias ni en Supabase. La renovación es manual; el motor sigue en simulación.')
 
