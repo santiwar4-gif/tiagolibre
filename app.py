@@ -6,6 +6,7 @@ import branding
 import smart_connection
 import smart_sources
 import smart_session
+import monitor_discovery
 st.set_page_config(page_title=branding.NAME+' v'+branding.VERSION,page_icon=branding.LOGO,layout='wide',initial_sidebar_state='collapsed')
 import ui
 ui.style()
@@ -233,7 +234,7 @@ elif page=='Conexión':
             try:
                 if manager is None: return False
                 apply_session(manager.transaction('authorize',payload))
-                for k in ('ml485_results','ml486_records','ss_catalog'): st.session_state.pop(k,None)
+                for k in ('ml485_results','ml486_records','ss_catalog','md_report'): st.session_state.pop(k,None)
                 return True
             except smart_session.SessionError as e: st.error(str(e))
             except Exception: st.error('No se pudo guardar la conexión segura. Revisa la configuración antes de autorizar otra vez.')
@@ -269,11 +270,12 @@ elif page=='Conexión':
                     apply_session(manager.transaction('load',force=True)); st.rerun()
                 except Exception: st.error('No se pudo renovar. Revisa la conexión o autoriza nuevamente.')
             smart_connection.render(st,tokens,st.session_state.get('ml_expiry',0),client_secret,commercial)
+            monitor_discovery.render(st,tokens,st.session_state.get('ml_expiry',0),client_secret)
         if manager and st.button('Eliminar conexión guardada'):
             try: manager.transaction('delete')
             except Exception: st.error('No se pudo eliminar la conexión.')
             else:
-                for k in ('ml_tokens','ml_expiry','ml_pending','ml485_results','ml486_records','ss_catalog'): st.session_state.pop(k,None)
+                for k in ('ml_tokens','ml_expiry','ml_pending','ml485_results','ml486_records','ss_catalog','md_report'): st.session_state.pop(k,None)
                 st.rerun()
         smart_sources.render(st,query,models,commercial,st.session_state.get('ml_tokens'),st.session_state.get('ml_expiry',0),client_secret)
         st.info('Los tokens se guardan cifrados en una tabla privada. Se recuperan y renuevan al abrir Conectar Mercado Libre. El monitor sigue en simulación. Eliminar la conexión local no revoca el permiso en Mercado Libre.')
