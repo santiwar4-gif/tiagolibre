@@ -10,3 +10,4 @@ psycopg-pool>=3.2,<4
 
 Pillow>=11,<13
 pillow-heif>=0.20,<2
+cryptography>=44,<47
