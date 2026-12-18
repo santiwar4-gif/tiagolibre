@@ -75,6 +75,9 @@ def evaluate(name,price,limit):
 if page=='Crear nuevo':
     import productivity
     productivity.create(query,cash,ui.navigate)
+elif page=='Smart Monitor':
+    import smart_dashboard
+    smart_dashboard.render(query,cash,url)
 elif page=='Inicio':
     import dashboard
     dashboard.render(query,cash,active,ui.navigate)
